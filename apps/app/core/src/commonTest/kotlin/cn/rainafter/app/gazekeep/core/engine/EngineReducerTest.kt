@@ -3,6 +3,7 @@ package cn.rainafter.app.gazekeep.core.engine
 import cn.rainafter.app.gazekeep.core.backend.ExtendResult
 import cn.rainafter.app.gazekeep.core.backend.ExtendToken
 import cn.rainafter.app.gazekeep.core.backend.TimeoutDeadline
+import cn.rainafter.app.gazekeep.core.diagnostic.DiagnosticReason
 import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.FrameVerdict
@@ -719,5 +720,92 @@ class EngineReducerTest {
     val stillLocked = EngineReducer.reduce(reconnectedUnexempt, EngineEvent.DeadlineUpdated(deadline), 0L)
     assertEquals(EngineState.Yielded(YieldReason.MaxHold), stillLocked.snapshot.state)
     assertTrue(stillLocked.snapshot.context.forcedYieldPending)
+  }
+
+  @Test
+  fun gateAndCaptureRecordsCarryTimingsFallbackBatteryAndMaxHoldTelemetry() {
+    val armed = EngineReducer.reduce(ready(), EngineEvent.DeadlineUpdated(deadline), 0L).snapshot
+    val gating = EngineReducer.reduce(
+      armed,
+      EngineEvent.ScheduledWakeFired((armed.state as EngineState.Armed).wakeAt),
+      12_000L,
+    ).snapshot
+
+    val gateSkipped = EngineReducer.reduce(
+      gating,
+      EngineEvent.GateResult(
+        result = GateDecision.Skip(SkipReason.PowerSaveMode),
+        foregroundPackage = "demo.app",
+        isCharging = false,
+        batteryPercent = 42,
+        powerSaveMode = true,
+      ),
+      12_100L,
+    )
+    val skipRecord = gateSkipped.effects.filterIsInstance<EngineEffect.Record>().single().record
+    assertEquals(DiagnosticReason.GatePowerSaveMode, skipRecord.diagnosticReason)
+    assertFalse(skipRecord.attemptedCamera)
+    assertEquals(42, skipRecord.batteryPercent)
+    assertEquals(false, skipRecord.isCharging)
+    assertEquals(true, skipRecord.powerSaveMode)
+    assertFalse(skipRecord.inMaxHoldLimit)
+
+    val captureState = EngineReducer.reduce(
+      gating,
+      EngineEvent.GateResult(
+        result = GateDecision.Proceed,
+        foregroundPackage = "demo.app",
+        isCharging = true,
+        batteryPercent = 88,
+        powerSaveMode = false,
+      ),
+      12_100L,
+    ).snapshot
+    val extending = EngineReducer.reduce(
+      captureState,
+      EngineEvent.CaptureFinished(
+        attention = Attention.Looking,
+        frames = listOf(
+          FrameVerdict.NotLooking(FrameVerdict.Reason.EyesClosed),
+          FrameVerdict.Looking,
+          FrameVerdict.Looking,
+        ),
+        latencyMs = 740L,
+        token = deadline.token,
+        cameraOpenMs = 390L,
+        inferenceMs = 84L,
+        fastFallback = true,
+      ),
+      12_840L,
+    ).snapshot
+    val extended = EngineReducer.reduce(
+      extending,
+      EngineEvent.ExtendFinished(ExtendResult.Done, deadline.token),
+      12_900L,
+    )
+    val extendRecord = extended.effects.filterIsInstance<EngineEffect.Record>().single().record
+    assertEquals(DiagnosticReason.NormalExtended, extendRecord.diagnosticReason)
+    assertTrue(extendRecord.attemptedCamera)
+    assertEquals(740L, extendRecord.latencyMs)
+    assertEquals(390L, extendRecord.cameraOpenMs)
+    assertEquals(84L, extendRecord.inferenceMs)
+    assertTrue(extendRecord.retriedFastFallback)
+    assertEquals(88, extendRecord.batteryPercent)
+    assertEquals(true, extendRecord.isCharging)
+    assertEquals(false, extendRecord.powerSaveMode)
+
+    // Reaching max hold marks inMaxHoldLimit = true and yields without Extend.
+    val hitMaxHold = EngineReducer.reduce(
+      extended.snapshot.copy(
+        config = extended.snapshot.config.copy(maxHoldMinutes = 1, unlimitedHoldWhileCharging = false),
+      ),
+      EngineEvent.HoldLimitReached(startUptime = 12_900L),
+      72_900L,
+    )
+    val maxHoldRecord = hitMaxHold.effects.filterIsInstance<EngineEffect.Record>().single().record
+    assertEquals(DiagnosticReason.RuntimeMaxHold, maxHoldRecord.diagnosticReason)
+    assertTrue(maxHoldRecord.inMaxHoldLimit)
+    assertFalse(maxHoldRecord.attemptedCamera)
+    assertTrue(hitMaxHold.effects.none { it is EngineEffect.Extend })
   }
 }

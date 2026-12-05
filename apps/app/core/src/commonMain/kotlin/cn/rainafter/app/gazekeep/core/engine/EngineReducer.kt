@@ -10,6 +10,7 @@ import cn.rainafter.app.gazekeep.core.model.FrameVerdict
 import cn.rainafter.app.gazekeep.core.model.GazeConfig
 import cn.rainafter.app.gazekeep.core.policy.GateDecision
 import cn.rainafter.app.gazekeep.core.policy.LeadBackoff
+import cn.rainafter.app.gazekeep.core.policy.SkipReason
 
 /**
  * 引擎唯一修改状态的入口；Android 侧只负责把副作用结果重新投递成事件。
@@ -65,6 +66,8 @@ object EngineReducer {
         context = snapshot.context.copy(
           foregroundPackage = event.foregroundPackage,
           isCharging = event.isCharging ?: snapshot.context.isCharging,
+          batteryPercent = event.batteryPercent ?: snapshot.context.batteryPercent,
+          powerSaveMode = event.powerSaveMode ?: snapshot.context.powerSaveMode,
         ),
       )
       val cleared = clearHoldLimitIfExempt(synced)
@@ -79,7 +82,7 @@ object EngineReducer {
     ) {
       Transition(snapshot)
     } else {
-      captureAborted(snapshot, event.reason, now, event.latencyMs)
+      captureAborted(snapshot, event, now)
     }
 
     is EngineEvent.ExtendFinished -> if (event.token != null &&
@@ -168,6 +171,8 @@ object EngineReducer {
       context = EngineContext(
         darkUnknownStreak = snapshot.context.darkUnknownStreak,
         isCharging = snapshot.context.isCharging,
+        batteryPercent = snapshot.context.batteryPercent,
+        powerSaveMode = snapshot.context.powerSaveMode,
       ),
     ),
     listOf(EngineEffect.CancelCapture, EngineEffect.CancelWake, EngineEffect.CancelHoldLimit, EngineEffect.Release),
@@ -271,6 +276,10 @@ object EngineReducer {
       skippedScreenOffAtUptime = null,
       lookingStreak = 0,
       forcedYieldPending = false,
+      captureLatencyMs = null,
+      captureCameraOpenMs = null,
+      captureInferenceMs = null,
+      captureRetriedFastFallback = false,
     )
     val next = snapshot.copy(state = EngineState.Yielded(YieldReason.WaitingDeadline), context = context)
     val effects = buildList {
@@ -281,7 +290,15 @@ object EngineReducer {
       if (snapshot.state is EngineState.Capturing) {
         add(
           EngineEffect.Record(
-            next.record(uptime, DecisionReason.Aborted, null, false, null).copy(abortReason = AbortReason.Cancelled),
+            next.record(
+              now = uptime,
+              reason = DecisionReason.Aborted,
+              attention = null,
+              extended = false,
+              latencyMs = null,
+              abortReason = AbortReason.Cancelled,
+              attemptedCamera = true,
+            ),
           ),
         )
       }
@@ -302,7 +319,7 @@ object EngineReducer {
         listOf(
           EngineEffect.Release,
           EngineEffect.Record(
-            next.record(now, DecisionReason.GateSkipped, null, false, null).copy(skipReason = result.reason),
+            next.record(now, DecisionReason.GateSkipped, null, false, null, skipReason = result.reason),
           ),
         ),
       )
@@ -325,7 +342,15 @@ object EngineReducer {
       fastFirstFrame = settings.fastFirstFrame,
     )
     return Transition(
-      snapshot.copy(state = EngineState.Capturing(state.deadline, abortAt)),
+      snapshot.copy(
+        state = EngineState.Capturing(state.deadline, abortAt),
+        context = snapshot.context.copy(
+          captureLatencyMs = null,
+          captureCameraOpenMs = null,
+          captureInferenceMs = null,
+          captureRetriedFastFallback = false,
+        ),
+      ),
       listOf(EngineEffect.StartCapture(plan)),
     )
   }
@@ -337,12 +362,26 @@ object EngineReducer {
     ) {
       return Transition(snapshot)
     }
-    if (holdExpired(snapshot, now)) return maxHold(snapshot, now)
+    if (holdExpired(snapshot, now)) {
+      return maxHold(
+        snapshot = snapshot,
+        now = now,
+        latencyMs = event.latencyMs,
+        cameraOpenMs = event.cameraOpenMs,
+        inferenceMs = event.inferenceMs,
+        retriedFastFallback = event.fastFallback,
+      )
+    }
     if (event.attention == Attention.Looking) {
       return Transition(
         snapshot.copy(
           state = EngineState.Extending(state.deadline),
-          context = snapshot.context.copy(captureLatencyMs = event.latencyMs),
+          context = snapshot.context.copy(
+            captureLatencyMs = event.latencyMs,
+            captureCameraOpenMs = event.cameraOpenMs,
+            captureInferenceMs = event.inferenceMs,
+            captureRetriedFastFallback = event.fastFallback,
+          ),
         ),
         listOf(EngineEffect.Extend(state.deadline.token)),
       )
@@ -369,32 +408,42 @@ object EngineReducer {
         EngineEffect.ClearAlert(Alert.CameraPermissionLost),
         EngineEffect.Record(
           next.record(
-            now,
-            reason,
-            event.attention,
-            false,
-            event.latencyMs,
-          ).copy(
+            now = now,
+            reason = reason,
+            attention = event.attention,
+            extended = false,
+            latencyMs = event.latencyMs,
             frameReason = event.frames.filterIsInstance<FrameVerdict.NotLooking>().firstOrNull()?.reason,
+            attemptedCamera = true,
+            cameraOpenMs = event.cameraOpenMs,
+            inferenceMs = event.inferenceMs,
+            retriedFastFallback = event.fastFallback,
           ),
         ),
       ),
     )
   }
 
-  private fun captureAborted(
-    snapshot: EngineSnapshot,
-    reason: AbortReason,
-    now: Long,
-    latencyMs: Long? = null,
-  ): Transition {
+  private fun captureAborted(snapshot: EngineSnapshot, event: EngineEvent.CaptureAborted, now: Long): Transition {
     if (snapshot.state !is EngineState.Capturing) return Transition(snapshot)
+    val reason = event.reason
     val next = snapshot.copy(state = EngineState.Yielded(YieldReason.Aborted(reason)))
     val effects = buildList {
       add(EngineEffect.Release)
       add(
         EngineEffect.Record(
-          next.record(now, DecisionReason.Aborted, null, false, latencyMs).copy(abortReason = reason),
+          next.record(
+            now = now,
+            reason = DecisionReason.Aborted,
+            attention = null,
+            extended = false,
+            latencyMs = event.latencyMs,
+            abortReason = reason,
+            attemptedCamera = true,
+            cameraOpenMs = event.cameraOpenMs,
+            inferenceMs = event.inferenceMs,
+            retriedFastFallback = event.fastFallback,
+          ),
         ),
       )
       if (reason == AbortReason.CameraInUse ||
@@ -436,7 +485,17 @@ object EngineReducer {
             add(EngineEffect.ClearAlert(Alert.CameraPermissionLost))
             add(
               EngineEffect.Record(
-                next.record(now, DecisionReason.Extended, Attention.Looking, true, snapshot.context.captureLatencyMs),
+                next.record(
+                  now = now,
+                  reason = DecisionReason.Extended,
+                  attention = Attention.Looking,
+                  extended = true,
+                  latencyMs = snapshot.context.captureLatencyMs,
+                  attemptedCamera = true,
+                  cameraOpenMs = snapshot.context.captureCameraOpenMs,
+                  inferenceMs = snapshot.context.captureInferenceMs,
+                  retriedFastFallback = snapshot.context.captureRetriedFastFallback,
+                ),
               ),
             )
           },
@@ -451,7 +510,19 @@ object EngineReducer {
             EngineEffect.Release,
             EngineEffect.ClearAlert(Alert.CameraUnavailable),
             EngineEffect.ClearAlert(Alert.CameraPermissionLost),
-            EngineEffect.Record(next.record(now, DecisionReason.StaleExtend, Attention.Looking, false, null)),
+            EngineEffect.Record(
+              next.record(
+                now = now,
+                reason = DecisionReason.StaleExtend,
+                attention = Attention.Looking,
+                extended = false,
+                latencyMs = null,
+                attemptedCamera = true,
+                cameraOpenMs = snapshot.context.captureCameraOpenMs,
+                inferenceMs = snapshot.context.captureInferenceMs,
+                retriedFastFallback = snapshot.context.captureRetriedFastFallback,
+              ),
+            ),
           ),
         )
       }
@@ -466,7 +537,19 @@ object EngineReducer {
           add(EngineEffect.ClearAlert(Alert.CameraUnavailable))
           add(EngineEffect.ClearAlert(Alert.CameraPermissionLost))
           add(
-            EngineEffect.Record(next.record(now, DecisionReason.FailedExtend, Attention.Looking, false, null)),
+            EngineEffect.Record(
+              next.record(
+                now = now,
+                reason = DecisionReason.FailedExtend,
+                attention = Attention.Looking,
+                extended = false,
+                latencyMs = null,
+                attemptedCamera = true,
+                cameraOpenMs = snapshot.context.captureCameraOpenMs,
+                inferenceMs = snapshot.context.captureInferenceMs,
+                retriedFastFallback = snapshot.context.captureRetriedFastFallback,
+              ),
+            ),
           )
           if (next.context.extendFailures >= 2) add(EngineEffect.Notify(Alert.BackendFailed))
         }
@@ -510,7 +593,15 @@ object EngineReducer {
     return snapshot.context.holdStartUptime?.let { now - it >= maxHoldMs } == true
   }
 
-  private fun maxHold(snapshot: EngineSnapshot, now: Long): Transition {
+  private fun maxHold(
+    snapshot: EngineSnapshot,
+    now: Long,
+    latencyMs: Long? = null,
+    cameraOpenMs: Long? = null,
+    inferenceMs: Long? = null,
+    retriedFastFallback: Boolean = false,
+  ): Transition {
+    val wasCapturing = snapshot.state is EngineState.Capturing
     val next = snapshot.copy(
       state = EngineState.Yielded(YieldReason.MaxHold),
       context = snapshot.context.copy(forcedYieldPending = true),
@@ -522,7 +613,20 @@ object EngineReducer {
         EngineEffect.CancelWake,
         EngineEffect.CancelHoldLimit,
         EngineEffect.ForceRelease,
-        EngineEffect.Record(next.record(now, DecisionReason.MaxHold, null, false, null)),
+        EngineEffect.Record(
+          next.record(
+            now = now,
+            reason = DecisionReason.MaxHold,
+            attention = null,
+            extended = false,
+            latencyMs = latencyMs,
+            attemptedCamera = wasCapturing,
+            cameraOpenMs = cameraOpenMs,
+            inferenceMs = inferenceMs,
+            retriedFastFallback = retriedFastFallback,
+            inMaxHoldLimit = true,
+          ),
+        ),
       ),
     )
   }
@@ -546,5 +650,32 @@ object EngineReducer {
     attention: Attention?,
     extended: Boolean,
     latencyMs: Long?,
-  ): DecisionRecord = DecisionRecord(now, context.foregroundPackage, attention, reason, backend, extended, latencyMs)
+    skipReason: SkipReason? = null,
+    abortReason: AbortReason? = null,
+    frameReason: FrameVerdict.Reason? = null,
+    attemptedCamera: Boolean = false,
+    cameraOpenMs: Long? = null,
+    inferenceMs: Long? = null,
+    retriedFastFallback: Boolean = false,
+    inMaxHoldLimit: Boolean = false,
+  ): DecisionRecord = DecisionRecord(
+    uptime = now,
+    foregroundPackage = context.foregroundPackage,
+    attention = attention,
+    reason = reason,
+    backend = backend,
+    extended = extended,
+    latencyMs = latencyMs,
+    skipReason = skipReason,
+    abortReason = abortReason,
+    frameReason = frameReason,
+    attemptedCamera = attemptedCamera,
+    cameraOpenMs = cameraOpenMs,
+    inferenceMs = inferenceMs,
+    retriedFastFallback = retriedFastFallback,
+    batteryPercent = context.batteryPercent,
+    isCharging = context.isCharging,
+    powerSaveMode = context.powerSaveMode,
+    inMaxHoldLimit = inMaxHoldLimit,
+  )
 }
