@@ -2,11 +2,17 @@ package cn.rainafter.app.gazekeep.core.backend
 
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.Readiness
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+private val IDLE_RECOVERY_STATE: StateFlow<BackendRecoveryState> =
+  MutableStateFlow<BackendRecoveryState>(BackendRecoveryState.Idle).asStateFlow()
 
 interface KeepAwakeBackend {
   val id: BackendId
   val readiness: StateFlow<Readiness>
+  val recoveryState: StateFlow<BackendRecoveryState> get() = IDLE_RECOVERY_STATE
   suspend fun extend(token: ExtendToken): ExtendResult
   suspend fun release()
 
@@ -14,6 +20,9 @@ interface KeepAwakeBackend {
   suspend fun forceRelease() = release()
   suspend fun attach()
   suspend fun detach()
+
+  /** 主动解除限频或冷却状态并尝试恢复；不支持或无需恢复时返回 false。 */
+  fun retryRecovery(): Boolean = false
 }
 
 sealed interface ExtendToken {
