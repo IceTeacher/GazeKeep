@@ -10,6 +10,7 @@ import android.hardware.camera2.CameraManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import cn.rainafter.app.gazekeep.core.diagnostic.CameraAvailabilityStatus
 import cn.rainafter.app.gazekeep.engine.gate.SensorWindow.Kind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -136,7 +137,7 @@ internal class EnvironmentMonitor(context: Context) :
   override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
   fun frontCameraAvailable(): Boolean =
-    frontIds.any { available[it] == true } && cameraIds.all { available[it] == true }
+    CameraAvailabilityEvaluator.evaluate(frontIds, cameraIds, available) == CameraAvailabilityStatus.Available
 
   override fun close() {
     setInteractive(false)
