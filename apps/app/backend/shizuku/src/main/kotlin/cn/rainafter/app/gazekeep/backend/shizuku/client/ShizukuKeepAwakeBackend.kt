@@ -7,6 +7,7 @@ import cn.rainafter.app.gazekeep.backend.shizuku.restore.PendingRestore
 import cn.rainafter.app.gazekeep.backend.shizuku.restore.PendingTimeoutRestoreStore
 import cn.rainafter.app.gazekeep.backend.shizuku.restore.TimeoutRestoreCoordinator
 import cn.rainafter.app.gazekeep.backend.shizuku.restore.TimeoutRestorePolicy
+import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState
 import cn.rainafter.app.gazekeep.core.backend.ExtendResult
 import cn.rainafter.app.gazekeep.core.backend.ExtendToken
 import cn.rainafter.app.gazekeep.core.backend.KeepAwakeBackend
@@ -59,6 +60,8 @@ class ShizukuKeepAwakeBackend internal constructor(
   override val id: BackendId = BackendId.Shizuku
   private val _readiness = MutableStateFlow<Readiness>(Readiness.NeedsSetup(SetupStep.StartShizuku))
   override val readiness: StateFlow<Readiness> = _readiness.asStateFlow()
+  private val _recoveryState = MutableStateFlow<BackendRecoveryState>(BackendRecoveryState.Idle)
+  override val recoveryState: StateFlow<BackendRecoveryState> = _recoveryState.asStateFlow()
 
   private val serviceTag = lifecycle.nextTag()
   private val stateLock = Any()
@@ -88,6 +91,8 @@ class ShizukuKeepAwakeBackend internal constructor(
     scope = reconnectorScope,
     binderAlive = bridge::pingBinder,
     bind = ::refresh,
+    uptimeClock = uptimeClock,
+    onStateChanged = { _recoveryState.value = it },
   )
 
   fun hasPendingBind(): Boolean = synchronized(stateLock) {
@@ -110,9 +115,16 @@ class ShizukuKeepAwakeBackend internal constructor(
       _readiness.value = Readiness.Unavailable("shell protocol mismatch")
       return
     }
-    synchronized(stateLock) { restoring = true }
     shell = remote
     reconnector.onConnected()
+    startPendingRestore(remote)
+  }
+
+  private fun startPendingRestore(remote: IGazeKeepShell) {
+    synchronized(stateLock) {
+      if (detaching || !attached || shell !== remote || restoring) return
+      restoring = true
+    }
     _readiness.value = Readiness.Unavailable("restoring original timeout")
     recoveryScope.launch {
       try {
@@ -139,11 +151,11 @@ class ShizukuKeepAwakeBackend internal constructor(
       restoring = false
     }
     _readiness.value = Readiness.NeedsSetup(SetupStep.StartShizuku)
-    reconnector.onLost()
+    reconnector.onLost("service_disconnected")
   }
 
   private fun handleBinderReceived() {
-    if (!refresh()) reconnector.onLost()
+    reconnector.resetAndRetry("binder_received")
   }
 
   private fun handleBinderDead() {
@@ -252,7 +264,16 @@ class ShizukuKeepAwakeBackend internal constructor(
       if (error is SecurityException) {
         extendWithTimeout(remote, token)
       } else {
+        val shouldReconnect = synchronized(stateLock) {
+          shell = null
+          bound = false
+          restoring = false
+          attached && !detaching
+        }
         _readiness.value = Readiness.NeedsSetup(SetupStep.StartShizuku)
+        if (shouldReconnect && bridge.pingBinder()) {
+          reconnector.onLost("extend_failed")
+        }
         ExtendResult.Failed(error)
       }
     }
@@ -313,6 +334,15 @@ class ShizukuKeepAwakeBackend internal constructor(
     ExtendResult.Failed(fallbackError)
   }
 
+  override fun retryRecovery(): Boolean {
+    if (synchronized(stateLock) { detaching || !attached }) return false
+    val needsRetry = _readiness.value != Readiness.Ready ||
+      _recoveryState.value is BackendRecoveryState.RateLimited
+    if (!needsRetry) return false
+    reconnector.resetAndRetry("manual_retry")
+    return true
+  }
+
   /** 仅在调用 bindUserService 失败时返回 false；未就绪或已绑定都无需重试绑定。 */
   private fun refresh(): Boolean {
     synchronized(stateLock) {
@@ -330,10 +360,25 @@ class ShizukuKeepAwakeBackend internal constructor(
       _readiness.value = Readiness.NeedsSetup(SetupStep.GrantShizukuPermission)
       return true
     }
+    var pendingRestoreShell: IGazeKeepShell? = null
     synchronized(stateLock) {
       if (detaching || !attached) return true
-      if (bound) return true
-      bound = true
+      if (bound) {
+        val currentShell = shell
+        if (currentShell != null && !restoring &&
+          _readiness.value == Readiness.Unavailable("timeout restore failed")
+        ) {
+          pendingRestoreShell = currentShell
+        } else {
+          return true
+        }
+      } else {
+        bound = true
+      }
+    }
+    pendingRestoreShell?.let {
+      startPendingRestore(it)
+      return true
     }
     return runCatching { bridge.bindUserService(serviceTag, ::handleConnected, ::handleDisconnected) }
       .onSuccess { scheduleBindWatchdog() }
@@ -359,7 +404,7 @@ class ShizukuKeepAwakeBackend internal constructor(
       runCatching { bridge.unbindUserService(serviceTag, remove = false) }
       runCatching { bridge.unbindUserService(serviceTag, remove = true) }
       _readiness.value = Readiness.Unavailable("bind user service timed out")
-      reconnector.onLost()
+      reconnector.onLost("bind user service timed out")
     }
     synchronized(stateLock) {
       bindWatchdogJob?.cancel()
