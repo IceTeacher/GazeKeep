@@ -98,9 +98,16 @@ fun ActivityComposeRule.launchApp(
   language: AppLanguage? = AppLanguage.System,
   romBackgroundPolicy: RomBackgroundPolicy? = null,
   showSystemApps: Boolean = false,
+  diagnosticsSupported: Boolean = true,
 ): UiTestSession {
   val controller = FakeGazeKeepController(state, selfTest)
-  val actions = FakePlatformActions(language, romBackgroundPolicy, showSystemApps, controller = controller)
+  val actions = FakePlatformActions(
+    language = language,
+    romBackgroundPolicy = romBackgroundPolicy,
+    showSystemApps = showSystemApps,
+    controller = controller,
+    diagnosticsSupported = diagnosticsSupported,
+  )
   setContent { App(controller, actions) }
   waitForIdle()
   return UiTestSession(this, controller, actions)

@@ -79,6 +79,8 @@ import gazekeep.shared.generated.resources.settings_config_imported
 import gazekeep.shared.generated.resources.settings_custom
 import gazekeep.shared.generated.resources.settings_debug_log
 import gazekeep.shared.generated.resources.settings_debug_log_summary
+import gazekeep.shared.generated.resources.settings_diagnostics
+import gazekeep.shared.generated.resources.settings_diagnostics_summary
 import gazekeep.shared.generated.resources.settings_dialog_cancel
 import gazekeep.shared.generated.resources.settings_dialog_confirm
 import gazekeep.shared.generated.resources.settings_export_config
@@ -604,6 +606,14 @@ internal fun SettingsTabScreen(
                   actions.importConfig()
                 }
               },
+            )
+          }
+          if (actions.supportsDiagnostics()) {
+            ArrowPreference(
+              title = stringResource(Res.string.settings_diagnostics),
+              summary = stringResource(Res.string.settings_diagnostics_summary),
+              startAction = { StartSettingIcon(MiuixIcons.Scan) },
+              onClick = { onNavigate(SettingsScreen.Diagnostics) },
             )
           }
           ArrowPreference(

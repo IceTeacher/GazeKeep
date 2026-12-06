@@ -112,10 +112,11 @@ private val ROUTES = mapOf(
 )
 private const val SCENE_SETTLE_MS = 250L
 
-// 展示入口只保留与官网叙事及交互相关的五个页面，裁剪自检、日志、关于与许可页以消除 Regex 与大图标体积。
+// 展示入口只保留与官网叙事及交互相关的五个页面，裁剪自检、日志、诊断、关于与许可页以消除 Regex 与大图标体积。
 private val SHOWCASE_UNAVAILABLE_SCREENS = setOf(
   SettingsScreen.SelfTest,
   SettingsScreen.Logs,
+  SettingsScreen.Diagnostics,
   SettingsScreen.About,
   SettingsScreen.Notices,
 )
@@ -188,6 +189,8 @@ private object DemoActions : PlatformActions {
   override fun setShowSystemApps(show: Boolean) {}
   override fun romBackgroundPolicy(): RomBackgroundPolicy? = null
   override fun openRomBackgroundPolicy() {}
+  override fun supportsDiagnostics(): Boolean = false
+  override fun openSystemPowerSettings() {}
 
   override fun openAppDetailsSettings() {}
 

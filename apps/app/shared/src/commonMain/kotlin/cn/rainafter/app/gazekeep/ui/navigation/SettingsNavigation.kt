@@ -35,6 +35,7 @@ import cn.rainafter.app.gazekeep.ui.contract.SelfTestState
 import cn.rainafter.app.gazekeep.ui.screens.AboutScreen
 import cn.rainafter.app.gazekeep.ui.screens.AppsScreen
 import cn.rainafter.app.gazekeep.ui.screens.BackendScreen
+import cn.rainafter.app.gazekeep.ui.screens.DiagnosticsScreen
 import cn.rainafter.app.gazekeep.ui.screens.HomeScreen
 import cn.rainafter.app.gazekeep.ui.screens.LogScreen
 import cn.rainafter.app.gazekeep.ui.screens.NoticesScreen
@@ -62,6 +63,7 @@ enum class SettingsScreen {
   Logs,
   Privacy,
   SelfTest,
+  Diagnostics,
   About,
   Notices,
 }
@@ -301,6 +303,7 @@ internal fun SettingsNavHost(
         controller = controller,
         actions = actions,
         onBack = backStack::navigateBack,
+        onNavigateDiagnostics = { backStack.navigateTo(SettingsScreen.Diagnostics) },
       )
 
       SettingsScreen.Apps -> AppsScreen(
@@ -335,6 +338,14 @@ internal fun SettingsNavHost(
           backStack.navigateToHome()
           backStack.navigateTo(SettingsScreen.Apps)
         },
+      )
+
+      SettingsScreen.Diagnostics -> DiagnosticsScreen(
+        state = state,
+        controller = controller,
+        actions = actions,
+        onNavigate = backStack::navigateTo,
+        onBack = backStack::navigateBack,
       )
 
       SettingsScreen.About -> AboutScreen(

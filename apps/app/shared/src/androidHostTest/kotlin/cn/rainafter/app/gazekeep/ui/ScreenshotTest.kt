@@ -4,10 +4,19 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
+import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryOutcome
+import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryRecord
+import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState
+import cn.rainafter.app.gazekeep.core.diagnostic.CameraAvailabilityStatus
+import cn.rainafter.app.gazekeep.core.engine.DecisionReason
+import cn.rainafter.app.gazekeep.core.engine.DecisionRecord
 import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
+import cn.rainafter.app.gazekeep.core.model.Readiness
+import cn.rainafter.app.gazekeep.core.model.SetupStep
 import cn.rainafter.app.gazekeep.ui.contract.AppListLoadState
 import cn.rainafter.app.gazekeep.ui.contract.ControllerState
+import cn.rainafter.app.gazekeep.ui.contract.DiagnosticsSnapshot
 import cn.rainafter.app.gazekeep.ui.contract.LogEntry
 import cn.rainafter.app.gazekeep.ui.contract.LogLevel
 import cn.rainafter.app.gazekeep.ui.contract.SelfTestState
@@ -17,6 +26,7 @@ import cn.rainafter.app.gazekeep.ui.testing.launchApp
 import cn.rainafter.app.gazekeep.ui.testing.readyState
 import cn.rainafter.app.gazekeep.ui.testing.text
 import gazekeep.shared.generated.resources.Res
+import gazekeep.shared.generated.resources.home_diagnostics_entry
 import gazekeep.shared.generated.resources.home_privacy_card_title
 import gazekeep.shared.generated.resources.nav_settings
 import gazekeep.shared.generated.resources.settings_about
@@ -131,6 +141,77 @@ class ScreenshotTest {
   @Test
   @Config(qualifiers = "+zh-rCN-land")
   fun aboutLandscapeZh() = shoot("about_land_zh") { settings(Res.string.settings_about) }
+
+  private val diagnosticHealthy = running.copy(
+    diagnostics = DiagnosticsSnapshot(
+      cameraAvailability = CameraAvailabilityStatus.Available,
+      batteryPercent = 86,
+      isCharging = false,
+      powerSaveMode = false,
+    ),
+    lastRecord = DecisionRecord(
+      uptime = 70_000L,
+      foregroundPackage = "com.example.reader",
+      attention = Attention.Looking,
+      reason = DecisionReason.Extended,
+      backend = BackendId.Shizuku,
+      extended = true,
+      latencyMs = 92L,
+      attemptedCamera = true,
+      cameraOpenMs = 28L,
+      inferenceMs = 48L,
+    ),
+    recoveryStates = mapOf(
+      BackendId.Shizuku to BackendRecoveryState.Recovered(atUptime = 60_000L, attempts = 1),
+    ),
+    lastRecovery = BackendRecoveryRecord(
+      backend = BackendId.Shizuku,
+      atUptime = 60_000L,
+      triggerReason = "dead",
+      attempts = 1,
+      lastDelayMs = 1_000L,
+      outcome = BackendRecoveryOutcome.Recovered,
+    ),
+  )
+
+  private val diagnosticReconnecting = diagnosticHealthy.copy(
+    activeBackend = null,
+    backends = mapOf(
+      BackendId.Lsposed to Readiness.NeedsSetup(SetupStep.InstallFramework),
+      BackendId.Shizuku to Readiness.Unavailable("reconnecting"),
+      BackendId.Accessibility to Readiness.NeedsSetup(SetupStep.EnableAccessibilityService),
+    ),
+    recoveryStates = mapOf(
+      BackendId.Shizuku to BackendRecoveryState.Reconnecting(attempt = 2, nextDelayMs = 2_000L, reason = "dead"),
+    ),
+  )
+
+  @Test
+  @Config(qualifiers = "+zh-rCN")
+  fun diagnosticsLightZh() = shoot("diagnostics_light_zh", diagnosticHealthy) {
+    click(text(Res.string.home_diagnostics_entry))
+  }
+
+  @Test
+  @Config(qualifiers = "+en-night")
+  fun diagnosticsDarkEn() = shoot("diagnostics_dark_en", diagnosticReconnecting) {
+    click(text(Res.string.home_diagnostics_entry))
+  }
+
+  @Test
+  @Config(qualifiers = "+zh-rCN")
+  fun diagnosticsLargeFontZh() {
+    RuntimeEnvironment.setFontScale(1.3f)
+    shoot("diagnostics_font130_zh", diagnosticHealthy) {
+      click(text(Res.string.home_diagnostics_entry))
+    }
+  }
+
+  @Test
+  @Config(qualifiers = "+zh-rCN-land")
+  fun diagnosticsLandscapeZh() = shoot("diagnostics_land_zh", diagnosticHealthy) {
+    click(text(Res.string.home_diagnostics_entry))
+  }
 }
 
 /** 日志样本只包含枚举类字段与虚构包名，与产品日志约束一致。 */

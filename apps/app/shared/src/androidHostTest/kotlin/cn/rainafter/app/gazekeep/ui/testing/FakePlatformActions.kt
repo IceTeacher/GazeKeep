@@ -27,6 +27,7 @@ class FakePlatformActions(
   private var showSystemApps: Boolean = false,
   private val configBackupSupported: Boolean = true,
   private val controller: GazeKeepController? = null,
+  private val diagnosticsSupported: Boolean = true,
 ) : PlatformActions {
   val calls = mutableListOf<String>()
   private var language by mutableStateOf(language)
@@ -118,6 +119,12 @@ class FakePlatformActions(
 
   override fun openRomBackgroundPolicy() {
     calls += "openRomBackgroundPolicy"
+  }
+
+  override fun supportsDiagnostics(): Boolean = diagnosticsSupported
+
+  override fun openSystemPowerSettings() {
+    calls += "openSystemPowerSettings"
   }
 
   override fun setAppLanguage(language: AppLanguage) {

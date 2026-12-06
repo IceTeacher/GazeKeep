@@ -126,6 +126,10 @@ class FakeGazeKeepController(initial: ControllerState, selfTest: SelfTestState =
     calls += "refresh"
   }
 
+  override suspend fun runDiagnostics() {
+    calls += "runDiagnostics"
+  }
+
   override suspend fun loadApps() {
     calls += "loadApps"
   }
