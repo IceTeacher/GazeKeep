@@ -1,6 +1,8 @@
 package cn.rainafter.app.gazekeep.runtime
 
+import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState
 import cn.rainafter.app.gazekeep.core.backend.KeepAwakeBackend
+import cn.rainafter.app.gazekeep.core.engine.Alert
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.BackendLock
 import cn.rainafter.app.gazekeep.core.model.Readiness
@@ -31,6 +33,8 @@ internal class SessionBackendOrchestrator(
   private val onBackendChanged: suspend (previous: KeepAwakeBackend?, next: KeepAwakeBackend?) -> Unit,
   private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
   private val initialBindWaitMs: Long = INITIAL_SHIZUKU_WAIT_MS,
+  private val onBackendReadiness: (BackendId, Readiness?) -> Unit = { _, _ -> },
+  private val onRecoveryState: (BackendId, BackendRecoveryState) -> Unit = { _, _ -> },
 ) {
   private val switchMutex = Mutex()
   private val switchRequests = Channel<Unit>(Channel.CONFLATED)
@@ -41,12 +45,28 @@ internal class SessionBackendOrchestrator(
     private set
   var lsposedBackend: KeepAwakeBackend? = null
     private set
-
   private var mainJob: Job? = null
   private var switchWorkerJob: Job? = null
   private var shizukuJob: Job? = null
+  private var shizukuRecoveryJob: Job? = null
   private var lsposedJob: Job? = null
+  private var lsposedRecoveryJob: Job? = null
   private var a11yJob: Job? = null
+
+  fun retryRateLimited(): Boolean {
+    var retried = false
+    for (candidate in listOfNotNull(lsposedBackend, shizukuBackend)) {
+      val needsRetry = candidate.recoveryState.value is BackendRecoveryState.RateLimited ||
+        candidate.readiness.value is Readiness.Unavailable
+      if (needsRetry && candidate.retryRecovery()) {
+        retried = true
+      }
+    }
+    return retried
+  }
+
+  val activeBackendId: BackendId?
+    get() = currentBackend?.id
 
   fun start() {
     val allowShizuku = lock == BackendLock.Auto || lock == BackendLock.Shizuku
@@ -67,16 +87,19 @@ internal class SessionBackendOrchestrator(
     mainJob = scope.launch {
       if (lsposed != null) {
         withContext(ioDispatcher) { lsposed.attach() }
+        onBackendReadiness(BackendId.Lsposed, lsposed.readiness.value)
       }
       val shizukuAttachedInline = shizuku != null && selector.select() == null
-      if (shizukuAttachedInline && shizuku != null) {
+      if (shizukuAttachedInline) {
         shizuku.attach()
         onShizukuReadiness(shizuku.readiness.value)
+        onBackendReadiness(BackendId.Shizuku, shizuku.readiness.value)
         if (selector.select() == null && hasPendingShizukuBind(shizuku)) {
           withTimeoutOrNull(initialBindWaitMs) {
             shizuku.readiness.first { it is Readiness.Ready || !hasPendingShizukuBind(shizuku) }
           }
           onShizukuReadiness(shizuku.readiness.value)
+          onBackendReadiness(BackendId.Shizuku, shizuku.readiness.value)
         }
       }
 
@@ -90,20 +113,31 @@ internal class SessionBackendOrchestrator(
       }
 
       if (shizuku != null) {
+        shizukuRecoveryJob = scope.launch {
+          shizuku.recoveryState.collect { onRecoveryState(BackendId.Shizuku, it) }
+        }
         shizukuJob = scope.launch {
           if (!shizukuAttachedInline) {
             shizuku.attach()
             onShizukuReadiness(shizuku.readiness.value)
+            onBackendReadiness(BackendId.Shizuku, shizuku.readiness.value)
           }
           shizuku.readiness.collect { readiness ->
             onShizukuReadiness(readiness)
+            onBackendReadiness(BackendId.Shizuku, readiness)
             switchRequests.trySend(Unit)
           }
         }
       }
       if (lsposed != null) {
+        lsposedRecoveryJob = scope.launch {
+          lsposed.recoveryState.collect { onRecoveryState(BackendId.Lsposed, it) }
+        }
         lsposedJob = scope.launch {
-          lsposed.readiness.collect { switchRequests.trySend(Unit) }
+          lsposed.readiness.collect { readiness ->
+            onBackendReadiness(BackendId.Lsposed, readiness)
+            switchRequests.trySend(Unit)
+          }
         }
       }
       if (allowAccessibility) {
@@ -124,8 +158,12 @@ internal class SessionBackendOrchestrator(
     switchWorkerJob = null
     shizukuJob?.cancel()
     shizukuJob = null
+    shizukuRecoveryJob?.cancel()
+    shizukuRecoveryJob = null
     lsposedJob?.cancel()
     lsposedJob = null
+    lsposedRecoveryJob?.cancel()
+    lsposedRecoveryJob = null
     a11yJob?.cancel()
     a11yJob = null
   }
@@ -143,7 +181,30 @@ internal class SessionBackendOrchestrator(
     currentBackend = target
   }
 
-  private companion object {
+  internal companion object {
     const val INITIAL_SHIZUKU_WAIT_MS = 3_000L
+
+    fun shouldAlertOnRecoveryFailure(
+      lock: BackendLock,
+      failedBackend: BackendId,
+      state: BackendRecoveryState,
+      activeBackend: BackendId?,
+    ): Alert? {
+      val terminal = state is BackendRecoveryState.RateLimited || state is BackendRecoveryState.Unrecoverable
+      if (!terminal) return null
+      if (lock == BackendLock.Auto) {
+        // Auto 模式下已有其他就绪后端接管保亮时，不触发不可用/失败误报。
+        if (activeBackend != null && activeBackend != failedBackend) return null
+        return Alert.BackendUnavailable
+      }
+      val lockedId = when (lock) {
+        BackendLock.Lsposed -> BackendId.Lsposed
+        BackendLock.Shizuku -> BackendId.Shizuku
+        BackendLock.Accessibility -> BackendId.Accessibility
+        BackendLock.Auto -> return null
+      }
+      if (failedBackend != lockedId) return null
+      return if (state is BackendRecoveryState.RateLimited) Alert.BackendFailed else Alert.BackendUnavailable
+    }
   }
 }

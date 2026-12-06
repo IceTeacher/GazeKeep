@@ -8,6 +8,7 @@ import cn.rainafter.app.gazekeep.ui.contract.LogLevel
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class DecisionLogStoreTest {
@@ -110,6 +111,70 @@ class DecisionLogStoreTest {
     try {
       val store = DecisionLogStore(dir) { 1_000L }
       assertEquals(null, store.appendLog(LogLevel.Info, "GazeKeepEngine", "system", "ignored"))
+    } finally {
+      dir.deleteRecursively()
+    }
+  }
+
+  @Test fun logsDiagnosticFieldsAndBackendRecoveryWhileRemainingBackwardCompatible() {
+    val dir = Files.createTempDirectory("gaze-log").toFile()
+    try {
+      // Pre-populate legacy v2 log file without diagnostic fields.
+      dir.resolve("500-1-legacy.log").writeText(
+        "v2\t500\tInfo\tDecision\tcn.rainafter.app.gazekeep\texample.reader\tDecisionRecord [main] reason=Extended\n",
+      )
+      val store = DecisionLogStore(dir, appVersion = "v1.1.8") { 2_000L }
+      store.setEnabled(true)
+      val decision = store.append(
+        DecisionRecord(
+          uptime = 1_500L,
+          foregroundPackage = "example.reader",
+          attention = Attention.Looking,
+          reason = DecisionReason.Extended,
+          backend = BackendId.Shizuku,
+          extended = true,
+          latencyMs = 460L,
+          attemptedCamera = true,
+          cameraOpenMs = 380L,
+          inferenceMs = 45L,
+          retriedFastFallback = true,
+          batteryPercent = 66,
+          isCharging = false,
+          powerSaveMode = false,
+          inMaxHoldLimit = false,
+        ),
+      )!!
+      assertFalse(decision.message.contains("code="))
+      assertTrue(decision.message.contains("reason=Extended"))
+      assertTrue(decision.message.contains("camera=true"))
+      assertTrue(decision.message.contains("openMs=380"))
+      assertTrue(decision.message.contains("inferMs=45"))
+      assertTrue(decision.message.contains("retryFallback=true"))
+      assertTrue(decision.message.contains("battery=66"))
+      assertTrue(decision.message.contains("appVersion=v1.1.8"))
+      assertTrue(decision.message.contains("schemaVersion=1"))
+
+      val recovery = store.appendRecovery(
+        cn.rainafter.app.gazekeep.core.backend.BackendRecoveryRecord(
+          backend = BackendId.Lsposed,
+          atUptime = 1_800L,
+          triggerReason = "binder_died",
+          attempts = 2,
+          lastDelayMs = 2_000L,
+          outcome = cn.rainafter.app.gazekeep.core.backend.BackendRecoveryOutcome.Recovered,
+        ),
+        atMs = 2_500L,
+      )!!
+      assertEquals("BackendRecovery", recovery.tag)
+      assertEquals(LogLevel.Info, recovery.level)
+      assertTrue(recovery.message.contains("outcome=Recovered"))
+
+      val entries = store.readEntries()
+      assertEquals(3, entries.size)
+      assertEquals("500-1-legacy", entries.last().id)
+
+      store.setEnabled(false)
+      assertEquals(0, dir.listFiles()!!.size)
     } finally {
       dir.deleteRecursively()
     }

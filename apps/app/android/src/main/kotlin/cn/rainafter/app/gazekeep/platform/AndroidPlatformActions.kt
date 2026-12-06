@@ -300,6 +300,16 @@ class AndroidPlatformActions(
     )
   }
 
+  override fun supportsDiagnostics(): Boolean = true
+
+  override fun openSystemPowerSettings() {
+    runCatching {
+      activity.startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))
+    }.onFailure {
+      runCatching { activity.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+    }
+  }
+
   override fun copyToClipboard(text: String) {
     if (text.isBlank()) return
     runCatching {

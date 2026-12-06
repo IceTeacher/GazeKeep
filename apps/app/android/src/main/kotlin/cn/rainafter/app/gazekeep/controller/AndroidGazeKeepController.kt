@@ -1,16 +1,25 @@
 package cn.rainafter.app.gazekeep.controller
 
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.database.ContentObserver
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import androidx.camera.core.Preview
 import cn.rainafter.app.gazekeep.applist.LaunchableAppsRepository
 import cn.rainafter.app.gazekeep.backend.a11y.GazeA11yService
+import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState
+import cn.rainafter.app.gazekeep.core.diagnostic.CameraAvailabilityStatus
 import cn.rainafter.app.gazekeep.core.model.AppFilterMode
+import cn.rainafter.app.gazekeep.core.model.BackendId
+import cn.rainafter.app.gazekeep.core.model.BackendLock
 import cn.rainafter.app.gazekeep.core.model.ConfigBackupCodec
 import cn.rainafter.app.gazekeep.core.model.ConfigExportResult
 import cn.rainafter.app.gazekeep.core.model.ConfigImportResult
@@ -22,6 +31,7 @@ import cn.rainafter.app.gazekeep.core.policy.shouldSyncHideCameraIndicator
 import cn.rainafter.app.gazekeep.engine.camera.CaptureOwnershipCoordinator
 import cn.rainafter.app.gazekeep.engine.config.ConfigStore
 import cn.rainafter.app.gazekeep.engine.config.StoredSettings
+import cn.rainafter.app.gazekeep.engine.gate.CameraAvailabilityProbe
 import cn.rainafter.app.gazekeep.notification.DecisionLogs
 import cn.rainafter.app.gazekeep.runtime.RuntimeStatusStore
 import cn.rainafter.app.gazekeep.runtime.ServiceActivation
@@ -32,6 +42,7 @@ import cn.rainafter.app.gazekeep.ui.contract.ConfigBackupNotice
 import cn.rainafter.app.gazekeep.ui.contract.ConfigReadResult
 import cn.rainafter.app.gazekeep.ui.contract.ConfigTransferResult
 import cn.rainafter.app.gazekeep.ui.contract.ControllerState
+import cn.rainafter.app.gazekeep.ui.contract.DiagnosticsSnapshot
 import cn.rainafter.app.gazekeep.ui.contract.GazeKeepController
 import cn.rainafter.app.gazekeep.ui.contract.UiNotice
 import kotlinx.coroutines.CancellationException
@@ -51,22 +62,59 @@ import kotlinx.coroutines.sync.withLock
 import rikka.shizuku.Shizuku
 import java.util.concurrent.atomic.AtomicLong
 
-class AndroidGazeKeepController(
+internal data class PowerStateSnapshot(
+  val batteryPercent: Int? = null,
+  val isCharging: Boolean? = null,
+  val powerSaveMode: Boolean? = null,
+)
+
+class AndroidGazeKeepController internal constructor(
   context: Context,
   private val store: ConfigStore,
   ownership: CaptureOwnershipCoordinator,
+  private val readinessReader: suspend () -> BackendReadinessSnapshot,
+  private val reconfigureAction: () -> Unit,
+  private val stopAction: () -> Unit,
+  private val cameraAvailabilityProbe: suspend () -> CameraAvailabilityStatus,
+  private val powerStateReader: () -> PowerStateSnapshot,
+  private val retryRateLimitedBackends: () -> Boolean,
+  private val uptimeClock: () -> Long,
+  private val attachSystemListeners: Boolean,
+  private val syncIndicator: suspend (Boolean) -> Unit,
+  private val selfTestFactory: (CoroutineScope, CaptureOwnershipCoordinator) -> SelfTestCoordinator,
 ) : GazeKeepController,
   AutoCloseable {
+  constructor(
+    context: Context,
+    store: ConfigStore,
+    ownership: CaptureOwnershipCoordinator,
+  ) : this(
+    context = context,
+    store = store,
+    ownership = ownership,
+    readinessReader = { BackendReadinessProbe(context.applicationContext).read() },
+    reconfigureAction = { ServiceActivation.reconfigure(context.applicationContext) },
+    stopAction = { ServiceActivation.stop(context.applicationContext) },
+    cameraAvailabilityProbe = { CameraAvailabilityProbe(context.applicationContext).probe() },
+    powerStateReader = { readPowerStateSnapshot(context.applicationContext) },
+    retryRateLimitedBackends = { RuntimeStatusStore.retryRateLimitedBackends() },
+    uptimeClock = { SystemClock.uptimeMillis() },
+    attachSystemListeners = true,
+    syncIndicator = { enabled -> BackendReadinessProbe(context.applicationContext).syncHideCameraIndicator(enabled) },
+    selfTestFactory = { s, own -> SelfTestCoordinator(context.applicationContext, s, store, own) },
+  )
+
   private val context = context.applicationContext
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   private val indicatorSyncMutex = Mutex()
   private var indicatorSyncJob: Job? = null
   private val mutableState = MutableStateFlow(ControllerState(systemInfo = readSystemInfo(this.context)))
   override val state = mutableState.asStateFlow()
-  private val readinessProbe = BackendReadinessProbe(context)
+  private var lastSelfHealUptime: Long? = null
+  private var lastRecoveryRetryUptime: Long? = null
 
   @Volatile private var lastCameraGranted: Boolean? = null
-  private val selfTestCoordinator = SelfTestCoordinator(context, scope, store, ownership)
+  private val selfTestCoordinator = selfTestFactory(scope, ownership)
   override val selfTest = selfTestCoordinator.state
   private val decisionLogs = DecisionLogs.get(this.context)
   private val appsRepository = LaunchableAppsRepository(context, scope) { loadState, apps ->
@@ -89,20 +137,22 @@ class AndroidGazeKeepController(
   }
 
   init {
-    Shizuku.addRequestPermissionResultListener(permissionListener)
-    Shizuku.addBinderReceivedListenerSticky(binderReceived)
-    Shizuku.addBinderDeadListener(binderDead)
-    accessibilityManager?.addAccessibilityStateChangeListener(accessibilityStateListener)
-    if (Build.VERSION.SDK_INT >= 33 && accessibilityServicesListener != null) {
-      accessibilityManager?.addAccessibilityServicesStateChangeListener(accessibilityServicesListener)
-    }
-    runCatching {
-      val resolver = this.context.contentResolver
-      Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)?.let { uri ->
-        resolver.registerContentObserver(uri, false, accessibilitySettingsObserver)
+    if (attachSystemListeners) {
+      Shizuku.addRequestPermissionResultListener(permissionListener)
+      Shizuku.addBinderReceivedListenerSticky(binderReceived)
+      Shizuku.addBinderDeadListener(binderDead)
+      accessibilityManager?.addAccessibilityStateChangeListener(accessibilityStateListener)
+      if (Build.VERSION.SDK_INT >= 33 && accessibilityServicesListener != null) {
+        accessibilityManager?.addAccessibilityServicesStateChangeListener(accessibilityServicesListener)
       }
-      Settings.Secure.getUriFor(Settings.Secure.ACCESSIBILITY_ENABLED)?.let { uri ->
-        resolver.registerContentObserver(uri, false, accessibilitySettingsObserver)
+      runCatching {
+        val resolver = this.context.contentResolver
+        Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)?.let { uri ->
+          resolver.registerContentObserver(uri, false, accessibilitySettingsObserver)
+        }
+        Settings.Secure.getUriFor(Settings.Secure.ACCESSIBILITY_ENABLED)?.let { uri ->
+          resolver.registerContentObserver(uri, false, accessibilitySettingsObserver)
+        }
       }
     }
     scope.launch(Dispatchers.IO) {
@@ -139,6 +189,7 @@ class AndroidGazeKeepController(
           if (firstLoad && settings.config.enabled && settings.selfTestPassedAt != null &&
             !RuntimeStatusStore.status.value.running
           ) {
+            lastSelfHealUptime = uptimeClock()
             reconfigureEngine()
           }
         }
@@ -158,6 +209,10 @@ class AndroidGazeKeepController(
             activeBackend = runtime.backend,
             lastDecision = runtime.lastDecision,
             lastOutcome = runtime.lastOutcome,
+            lastRecord = runtime.lastRecord,
+            lastRecovery = runtime.lastRecovery,
+            recoveryStates = runtime.recoveryStates,
+            unexpectedStopDetected = runtime.unexpectedStopDetected,
             notice = if (it.notice == UiNotice.NeedsBackend && runtime.backend != null) null else it.notice,
           )
         }
@@ -174,7 +229,9 @@ class AndroidGazeKeepController(
         mutableState.update { it.copy(logs = entries) }
       }
     }
-    scope.launch { GazeA11yService.connected.collect { refresh() } }
+    scope.launch {
+      if (attachSystemListeners) GazeA11yService.connected.collect { refresh() }
+    }
     scope.launch {
       backupNoticeFlow.collect { notice ->
         mutableState.update { it.copy(backupNotice = notice) }
@@ -196,7 +253,7 @@ class AndroidGazeKeepController(
 
   override fun refresh() {
     scope.launch {
-      val readiness = readinessProbe.read()
+      val readiness = readinessReader()
       applyReadiness(readiness)
       GazeQuickTileService.requestRefresh(context)
       syncIndicatorState()
@@ -204,6 +261,8 @@ class AndroidGazeKeepController(
       val wasGranted = lastCameraGranted
       lastCameraGranted = readiness.cameraGranted
       val current = state.value
+      val now = uptimeClock()
+      var reconfigured = false
       if (wasGranted != null && current.loaded &&
         shouldResumeAfterCameraGrant(
           wasGranted,
@@ -212,9 +271,54 @@ class AndroidGazeKeepController(
           current.selfTestPassed,
         )
       ) {
+        lastSelfHealUptime = now
+        reconfigured = true
         reconfigureEngine()
       }
+      if (current.loaded && current.config.enabled && current.selfTestPassed && readiness.cameraGranted) {
+        if (!reconfigured && (!current.serviceRunning || current.unexpectedStopDetected)) {
+          val lastHeal = lastSelfHealUptime
+          if (lastHeal == null || now - lastHeal >= FOREGROUND_SELF_HEAL_COOLDOWN_MS) {
+            lastSelfHealUptime = now
+            reconfigureEngine()
+          }
+        } else if (current.serviceRunning && !current.unexpectedStopDetected) {
+          val hasRateLimited = current.recoveryStates.values.any { it is BackendRecoveryState.RateLimited }
+          val lockedUnavailable = when (current.config.backendLock) {
+            BackendLock.Lsposed -> readiness.backends[BackendId.Lsposed] is Readiness.Unavailable
+            BackendLock.Shizuku -> readiness.backends[BackendId.Shizuku] is Readiness.Unavailable
+            BackendLock.Accessibility -> readiness.backends[BackendId.Accessibility] is Readiness.Unavailable
+            BackendLock.Auto -> readiness.backends.values.any { it is Readiness.Unavailable }
+          }
+          val lastRetry = lastRecoveryRetryUptime
+          if ((hasRateLimited || lockedUnavailable) &&
+            (lastRetry == null || now - lastRetry >= FOREGROUND_SELF_HEAL_COOLDOWN_MS)
+          ) {
+            lastRecoveryRetryUptime = now
+            retryRateLimitedBackends()
+          }
+        }
+      }
     }
+  }
+
+  override suspend fun runDiagnostics() {
+    val readiness = readinessReader()
+    applyReadiness(readiness)
+    val cameraAvailability = cameraAvailabilityProbe()
+    val power = powerStateReader()
+    mutableState.update {
+      it.copy(
+        diagnostics = DiagnosticsSnapshot(
+          cameraAvailability = cameraAvailability,
+          batteryPercent = power.batteryPercent,
+          isCharging = power.isCharging,
+          powerSaveMode = power.powerSaveMode,
+        ),
+      )
+    }
+    GazeQuickTileService.requestRefresh(context)
+    syncIndicatorState()
   }
 
   override suspend fun updateConfig(transform: (GazeConfig) -> GazeConfig) = configMutationMutex.withLock {
@@ -270,7 +374,7 @@ class AndroidGazeKeepController(
     indicatorSyncJob?.cancel()
     indicatorSyncJob = scope.launch {
       indicatorSyncMutex.withLock {
-        readinessProbe.syncHideCameraIndicator(shouldHide)
+        syncIndicator(shouldHide)
       }
     }
   }
@@ -289,7 +393,7 @@ class AndroidGazeKeepController(
         return
       }
       if (state.value.backends.isEmpty()) {
-        val readiness = readinessProbe.read()
+        val readiness = readinessReader()
         applyReadiness(readiness)
         if (lastCameraGranted == null) {
           lastCameraGranted = readiness.cameraGranted
@@ -324,10 +428,10 @@ class AndroidGazeKeepController(
   }
 
   private fun stopEngine() {
-    ServiceActivation.stop(context)
+    stopAction()
   }
 
-  private fun reconfigureEngine() = ServiceActivation.reconfigure(context)
+  private fun reconfigureEngine() = reconfigureAction()
 
   override suspend fun beginSelfTest() {
     selfTestCoordinator.begin()
@@ -355,18 +459,45 @@ class AndroidGazeKeepController(
   override fun close() {
     appsRepository.close()
     selfTestCoordinator.close()
-    accessibilityManager?.removeAccessibilityStateChangeListener(accessibilityStateListener)
-    if (Build.VERSION.SDK_INT >= 33 && accessibilityServicesListener != null) {
-      accessibilityManager?.removeAccessibilityServicesStateChangeListener(accessibilityServicesListener)
+    if (attachSystemListeners) {
+      accessibilityManager?.removeAccessibilityStateChangeListener(accessibilityStateListener)
+      if (Build.VERSION.SDK_INT >= 33 && accessibilityServicesListener != null) {
+        accessibilityManager?.removeAccessibilityServicesStateChangeListener(accessibilityServicesListener)
+      }
+      runCatching { context.contentResolver.unregisterContentObserver(accessibilitySettingsObserver) }
+      Shizuku.removeRequestPermissionResultListener(permissionListener)
+      Shizuku.removeBinderReceivedListener(binderReceived)
+      Shizuku.removeBinderDeadListener(binderDead)
     }
-    runCatching { context.contentResolver.unregisterContentObserver(accessibilitySettingsObserver) }
-    Shizuku.removeRequestPermissionResultListener(permissionListener)
-    Shizuku.removeBinderReceivedListener(binderReceived)
-    Shizuku.removeBinderDeadListener(binderDead)
     scope.cancel()
   }
 
   internal companion object {
+    const val FOREGROUND_SELF_HEAL_COOLDOWN_MS = 5_000L
+
+    private fun readPowerStateSnapshot(context: Context): PowerStateSnapshot {
+      val batteryIntent = runCatching {
+        context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+      }.getOrNull()
+      val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+      val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+      val batteryPercent = if (level >= 0 && scale > 0) (level * 100) / scale else null
+      val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+      val isCharging = if (status == -1) {
+        null
+      } else {
+        status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+      }
+      val powerSaveMode = runCatching {
+        context.getSystemService(PowerManager::class.java)?.isPowerSaveMode
+      }.getOrNull()
+      return PowerStateSnapshot(
+        batteryPercent = batteryPercent,
+        isCharging = isCharging,
+        powerSaveMode = powerSaveMode,
+      )
+    }
+
     // 进程级配置写入互斥与备份反馈：Activity 在 SAF 读写或旋转重建期间销毁时，后台传输不中断且新界面仍能展示结果。
     private val configMutationMutex = Mutex()
     val backupNoticeFlow = MutableStateFlow<ConfigBackupNotice?>(null)
