@@ -179,4 +179,69 @@ class LsposedKeepAwakeBackendTest {
     assertTrue(backend.syncHideCameraIndicator(enabled = false))
     assertTrue(BridgeProtocol.TX_SET_HIDE_INDICATOR in bridge.codes)
   }
+
+  @Test
+  fun unreadyMainHookAndDeniedRegistrationEnterUnrecoverableWithoutSpinning() = runTest {
+    val unready = FakePowerBridge(mainHook = 0)
+    val unreadyBackend = backend(unready)
+    unreadyBackend.attach()
+    assertIs<cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState.Unrecoverable>(
+      unreadyBackend.recoveryState.value,
+    )
+    assertFalse(unreadyBackend.retryRecovery())
+
+    val denied = FakePowerBridge(register = BridgeProtocol.RESULT_DENIED)
+    val deniedBackend = backend(denied)
+    deniedBackend.attach()
+    assertIs<cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState.Unrecoverable>(
+      deniedBackend.recoveryState.value,
+    )
+  }
+
+  @Test
+  fun binderDeathTriggersBoundedReconnectAndRateLimitsAfterMaxAttempts() = runTest {
+    val dispatcher = kotlinx.coroutines.test.StandardTestDispatcher(testScheduler)
+    var currentPower: FakePowerBridge? = FakePowerBridge()
+    val backend = LsposedKeepAwakeBackend(
+      leadMillis = 8_000L,
+      hideCameraIndicator = false,
+      resolvePower = { currentPower },
+      recoveryDispatcher = dispatcher,
+      delaysMs = listOf(1_000L, 2_000L),
+      maxRecoveryAttempts = 2,
+      uptimeClock = { 5_000L },
+    )
+    backend.attach()
+    assertEquals(Readiness.Ready, backend.readiness.value)
+
+    // Simulate power binder death -> enters Reconnecting without calling extend.
+    currentPower = null
+    backend.simulateBinderDiedForTest()
+    assertFalse(backend.readiness.value == Readiness.Ready)
+    assertIs<cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState.Reconnecting>(
+      backend.recoveryState.value,
+    )
+    assertIs<ExtendResult.Failed>(backend.extend(ExtendToken.Seq(99L)))
+
+    // 2 attempts fail (power still null) -> enters RateLimited.
+    testScheduler.advanceTimeBy(1_000L)
+    testScheduler.runCurrent()
+    testScheduler.advanceTimeBy(2_000L)
+    testScheduler.runCurrent()
+    assertIs<cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState.RateLimited>(
+      backend.recoveryState.value,
+    )
+
+    // Power comes back and manual retry recovers cleanly.
+    val recoveredPower = FakePowerBridge()
+    currentPower = recoveredPower
+    assertTrue(backend.retryRecovery())
+    testScheduler.runCurrent()
+    assertEquals(Readiness.Ready, backend.readiness.value)
+    assertIs<cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState.Recovered>(
+      backend.recoveryState.value,
+    )
+    assertEquals(ExtendResult.Done, backend.extend(ExtendToken.Seq(100L)))
+    backend.detach()
+  }
 }
