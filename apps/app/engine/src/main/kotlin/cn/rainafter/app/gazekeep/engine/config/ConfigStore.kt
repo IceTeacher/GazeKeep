@@ -30,8 +30,15 @@ class ConfigStore internal constructor(private val store: DataStore<Preferences>
   constructor(context: Context) : this(context.applicationContext.gazeDataStore)
   val settings: Flow<StoredSettings> = store.data.map(::decodeSettings)
 
-  suspend fun update(transform: (GazeConfig) -> GazeConfig) {
-    store.edit { values -> writeConfig(values, transform(decodeSettings(values).config)) }
+  suspend fun update(transform: (GazeConfig) -> GazeConfig): StoredSettings {
+    var saved = StoredSettings()
+    store.edit { values ->
+      val existing = decodeSettings(values)
+      val next = transform(existing.config)
+      writeConfig(values, next)
+      saved = StoredSettings(config = next, selfTestPassedAt = existing.selfTestPassedAt)
+    }
+    return saved
   }
 
   suspend fun importConfig(imported: GazeConfig): StoredSettings {
@@ -50,6 +57,10 @@ class ConfigStore internal constructor(private val store: DataStore<Preferences>
 
   suspend fun completeSelfTest() {
     store.edit { it[SELF_TEST] = System.currentTimeMillis() }
+  }
+
+  suspend fun resetForTest() {
+    store.edit { it.clear() }
   }
 
   companion object {
