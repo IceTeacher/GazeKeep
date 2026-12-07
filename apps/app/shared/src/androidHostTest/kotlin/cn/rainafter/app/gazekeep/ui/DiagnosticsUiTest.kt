@@ -339,4 +339,27 @@ class DiagnosticsUiTest {
       "Channel summary should not repeat identical reboot guidance",
     )
   }
+
+  @Test
+  fun runningServiceWithoutActiveBackendAndStaleProbeNeverReportsNormal() {
+    val base = runningReadyState()
+    val app = rule.launchApp(
+      base.copy(
+        config = base.config.copy(backendLock = BackendLock.Auto),
+        activeBackend = null,
+        lastRecord = null,
+        backends = mapOf(
+          BackendId.Lsposed to Readiness.Ready,
+          BackendId.Shizuku to Readiness.NeedsSetup(SetupStep.GrantShizukuPermission),
+          BackendId.Accessibility to Readiness.NeedsSetup(SetupStep.EnableAccessibilityService),
+        ),
+        recoveryStates = mapOf(
+          BackendId.Lsposed to BackendRecoveryState.Unrecoverable(SetupStep.Reboot, "register_denied"),
+        ),
+      ),
+    )
+    app.openDiagnosticsFromHome()
+    app.assertShown(text(Res.string.diag_reason_backend_unavailable_title))
+    app.assertNotShown(text(Res.string.diag_reason_normal_extended_title))
+  }
 }

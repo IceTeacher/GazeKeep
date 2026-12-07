@@ -360,7 +360,10 @@ private fun SystemInfoCard(state: ControllerState) {
           modifier = Modifier.fillMaxWidth(),
         ) {
           listOf(BackendId.Lsposed, BackendId.Shizuku, BackendId.Accessibility).forEach { id ->
-            val isReady = state.backends[id] == Readiness.Ready
+            val recovery = state.recoveryStates[id]
+            val recoveryClear =
+              recovery == null || recovery is BackendRecoveryState.Idle || recovery is BackendRecoveryState.Recovered
+            val isReady = state.backends[id] == Readiness.Ready && recoveryClear
             StatusChip(
               label = backendName(id),
               statusText = if (isReady) {

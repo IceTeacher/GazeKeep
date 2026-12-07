@@ -21,6 +21,7 @@ import cn.rainafter.app.gazekeep.ui.testing.readyState
 import cn.rainafter.app.gazekeep.ui.testing.text
 import gazekeep.shared.generated.resources.Res
 import gazekeep.shared.generated.resources.about_feedback
+import gazekeep.shared.generated.resources.home_chip_ready
 import gazekeep.shared.generated.resources.home_decision_looking
 import gazekeep.shared.generated.resources.home_diagnostics_summary_issue
 import gazekeep.shared.generated.resources.home_diagnostics_summary_ok
@@ -176,5 +177,26 @@ class HomeUiTest {
     )
     app.assertShown(text(Res.string.home_diagnostics_summary_ok))
     app.assertNotShown(text(Res.string.home_diagnostics_summary_issue))
+  }
+
+  @Test
+  fun unrecoverableBackendRecoveryPreventsReadyChipOnHome() {
+    val base = readyState()
+    val app = rule.launchApp(
+      base.copy(
+        config = base.config.copy(enabled = true, backendLock = BackendLock.Auto),
+        serviceRunning = true,
+        activeBackend = null,
+        backends = mapOf(
+          BackendId.Lsposed to Readiness.Ready,
+          BackendId.Shizuku to Readiness.NeedsSetup(SetupStep.GrantShizukuPermission),
+          BackendId.Accessibility to Readiness.NeedsSetup(SetupStep.EnableAccessibilityService),
+        ),
+        recoveryStates = mapOf(
+          BackendId.Lsposed to BackendRecoveryState.Unrecoverable(SetupStep.Reboot, "register_denied"),
+        ),
+      ),
+    )
+    app.assertNotShown(text(Res.string.home_chip_ready))
   }
 }

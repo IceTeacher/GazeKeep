@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
@@ -59,6 +60,10 @@ internal fun BackendScreen(
   onBack: () -> Unit,
   onNavigateDiagnostics: (() -> Unit)? = null,
 ) {
+  LaunchedEffect(Unit) {
+    controller.refresh()
+  }
+
   AppScaffold(
     title = stringResource(Res.string.settings_backend),
     onBack = onBack,
@@ -85,7 +90,16 @@ internal fun BackendScreen(
             state.activeBackend?.let { stringResource(Res.string.settings_auto_current, backendName(it)) }
               ?: stringResource(Res.string.m2_backend_auto_status)
           } else {
-            id?.let { readinessLabel(state.backends[it]) }
+            id?.let { backendId ->
+              val recovery = state.recoveryStates[backendId]
+              val readiness = state.backends[backendId]
+              val effective = if (readiness == Readiness.Ready && recovery is BackendRecoveryState.Unrecoverable) {
+                Readiness.NeedsSetup(recovery.step)
+              } else {
+                readiness
+              }
+              readinessLabel(effective)
+            }
           }
 
           RadioButtonPreference(
@@ -113,8 +127,10 @@ internal fun BackendScreen(
         BackendLock.Accessibility -> state.backends[BackendId.Accessibility]
         BackendLock.Auto -> null
       }
-      val autoNeedsSetup = state.config.backendLock == BackendLock.Auto &&
-        state.backends.values.none { it == Readiness.Ready }
+      val autoNeedsSetup = state.config.backendLock == BackendLock.Auto && (
+        state.backends.values.none { it == Readiness.Ready } ||
+          (state.config.enabled && state.activeBackend == null)
+        )
       val shizukuSetupStep = when {
         state.config.backendLock == BackendLock.Shizuku -> (selected as? Readiness.NeedsSetup)?.step
         autoNeedsSetup -> (state.backends[BackendId.Shizuku] as? Readiness.NeedsSetup)?.step

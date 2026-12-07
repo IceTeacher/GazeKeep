@@ -259,8 +259,8 @@ private fun DiagnosticsBannerCard(state: ControllerState, report: DiagnosticRepo
     val lockedName = backendName(lockedBackend)
     val lockedReadiness = state.backends[lockedBackend]
     headline = stringResource(Res.string.diag_banner_locked_backend_title, lockedName)
-    summary = lockedReadiness?.let { readinessLabel(it) }
-      ?: stringResource(Res.string.diag_backend_unknown_readiness)
+    summary = lockedReadiness?.takeUnless { it == Readiness.Ready }?.let { readinessLabel(it) }
+      ?: stringResource(Res.string.diag_backend_none_active)
     suggestion = stringResource(Res.string.diag_banner_locked_backend_suggestion, lockedName)
   } else {
     val primaryText = diagnosticText(report.primary.reason)
@@ -437,8 +437,9 @@ private fun BackendsCard(state: ControllerState, checks: List<DiagnosticCheckIte
     state.activeBackend != null -> "${backendName(state.activeBackend)} · $modeLabel"
 
     lockedBackend != null -> {
-      val readinessText = state.backends[lockedBackend]?.let { readinessLabel(it) }
-        ?: stringResource(Res.string.diag_backend_unknown_readiness)
+      val readinessText =
+        state.backends[lockedBackend]?.takeUnless { it == Readiness.Ready }?.let { readinessLabel(it) }
+          ?: stringResource(Res.string.diag_backend_none_active)
       "${backendName(lockedBackend)} · $modeLabel · $readinessText"
     }
 
@@ -463,10 +464,16 @@ private fun BackendsCard(state: ControllerState, checks: List<DiagnosticCheckIte
 
     channelRows.forEach { (checkId, backendId) ->
       val check = checksById.getValue(checkId)
-      val readiness = state.backends[backendId]
+      val recovery = state.recoveryStates[backendId]
+      val readiness = state.backends[backendId].let { probed ->
+        if (probed == Readiness.Ready && recovery is BackendRecoveryState.Unrecoverable) {
+          Readiness.NeedsSetup(recovery.step)
+        } else {
+          probed
+        }
+      }
       val baseReadiness = readiness?.let { readinessLabel(it) }
         ?: stringResource(Res.string.diag_backend_unknown_readiness)
-      val recovery = state.recoveryStates[backendId]
       val duplicatesSetupStep =
         readiness is Readiness.NeedsSetup &&
           recovery is BackendRecoveryState.Unrecoverable &&
