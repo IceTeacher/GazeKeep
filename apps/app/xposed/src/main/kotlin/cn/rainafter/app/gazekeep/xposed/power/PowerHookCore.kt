@@ -34,7 +34,9 @@ class PowerHookCore(private val systemContext: Context) {
 
   @Volatile private var ourLastEventTime = -1L
 
-  @Volatile private var appUid: Int? = null
+  private val uidMatcher = PackageUidMatcher {
+    systemContext.packageManager.getPackageUid(PACKAGE_NAME, 0)
+  }
 
   @Volatile private var hideCameraIndicator = false
 
@@ -58,8 +60,7 @@ class PowerHookCore(private val systemContext: Context) {
 
   fun isOurCameraOp(uid: Int, packageName: String?): Boolean {
     if (packageName != PACKAGE_NAME) return false
-    val knownUid = appUid ?: return false
-    return appId(uid) == appId(knownUid)
+    return uidMatcher.matchesCached(uid)
   }
 
   /** 在 PMS 锁内调用；这里只计算并向自己的 Handler 投递消息。 */
@@ -276,14 +277,7 @@ class PowerHookCore(private val systemContext: Context) {
     }
   }
 
-  private fun isOurUid(uid: Int): Boolean {
-    val known = appUid ?: runCatching {
-      systemContext.packageManager.getPackageUid(PACKAGE_NAME, 0)
-    }.getOrNull()?.also { appUid = it } ?: return false
-    return appId(uid) == appId(known)
-  }
-
-  private fun appId(uid: Int): Int = uid % USER_RANGE
+  private fun isOurUid(uid: Int): Boolean = uidMatcher.matchesOrRefresh(uid)
 
   private data class ClientRecord(
     val binder: IBinder,
@@ -304,6 +298,5 @@ class PowerHookCore(private val systemContext: Context) {
     const val PACKAGE_NAME = "cn.rainafter.app.gazekeep"
     const val MSG_PRE_TIMEOUT = 1
     const val USER_ACTIVITY_EVENT_OTHER = 1
-    const val USER_RANGE = 100_000
   }
 }

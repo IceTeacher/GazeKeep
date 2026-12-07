@@ -16,6 +16,7 @@
 -keepnames class * implements cn.rainafter.app.gazekeep.core.backend.ExtendResult
 -keepnames class * implements cn.rainafter.app.gazekeep.core.policy.GateDecision
 -keepnames class * implements cn.rainafter.app.gazekeep.core.model.Readiness
+-keepnames class * implements cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState
 # 框架提供 compileOnly API；只抑制这两组已明确由框架加载的缺失类。
 -dontwarn de.robv.android.xposed.**
 -dontwarn io.github.libxposed.**

@@ -161,6 +161,10 @@ export function extractReleaseNotes(text: string, tag: string): string | undefin
   return sections.get(tag);
 }
 
+export function formatBilingualReleaseNotes(zhNotes: string, enNotes: string): string {
+  return `${zhNotes.trim()}\n\n---\n\n${enNotes.trim()}`;
+}
+
 export function violations(root: string) {
   const errors: string[] = [];
   if (!existsSync(join(root, "docs/index.md"))) errors.push("缺少 docs/index.md 读者导航");
@@ -204,8 +208,11 @@ if (isMain(import.meta.url))
         const enNotes = parseChangelog("docs/CHANGELOG.en.md", readFileSync(enPath, "utf8"), "en").sections.get(tag);
         if (!zhNotes) errs.push(`docs/CHANGELOG.md 缺少版本 ${tag}`);
         if (!enNotes) errs.push(`docs/CHANGELOG.en.md 缺少版本 ${tag}`);
-        if (zhNotes && values.output) writeFileSync(values.output, `${zhNotes}\n`, "utf8");
-        else if (zhNotes && !errs.length) console.log(zhNotes);
+        if (zhNotes && enNotes) {
+          const releaseNotes = formatBilingualReleaseNotes(zhNotes, enNotes);
+          if (values.output) writeFileSync(values.output, `${releaseNotes}\n`, "utf8");
+          else if (!errs.length) console.log(releaseNotes);
+        }
       }
     }
     report(errs, "文档导航、链接锚点与双语 CHANGELOG 检查通过");

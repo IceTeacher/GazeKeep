@@ -4,13 +4,19 @@ import { site } from "../../data/site.config";
 import { sections } from "../../data/sections";
 interface Props {
   content: SiteContent;
-  current?: "home" | "changelog";
+  current?: "home" | "changelog" | "compatibility";
 }
 const { content: c, current = "home" } = Astro.props;
 const other = c.locale === "zh" ? "en" : "zh";
 const sectionHref = (id: string) => (current === "home" ? `#${id}` : `/${c.locale}/#${id}`);
 const changelogHref = `/${c.locale}/changelog/`;
-const langHref = current === "changelog" ? `/${other}/changelog/` : `/${other}/`;
+const compatibilityHref = `/${c.locale}/compatibility/`;
+const langHref =
+  current === "changelog"
+    ? `/${other}/changelog/`
+    : current === "compatibility"
+      ? `/${other}/compatibility/`
+      : `/${other}/`;
 ---
 
 <footer class="footer shell" data-page={current}>
@@ -40,6 +46,15 @@ const langHref = current === "changelog" ? `/${other}/changelog/` : `/${other}/`
         <li>
           <a href={changelogHref} data-nav-changelog aria-current={current === "changelog" ? "page" : undefined}>
             {c.changelog.nav}
+          </a>
+        </li>
+        <li>
+          <a
+            href={compatibilityHref}
+            data-nav-compatibility
+            aria-current={current === "compatibility" ? "page" : undefined}
+          >
+            {c.compatibility.nav}
           </a>
         </li>
       </ul>

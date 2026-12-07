@@ -1,5 +1,9 @@
 package cn.rainafter.app.gazekeep.ui.contract
 
+import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryRecord
+import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState
+import cn.rainafter.app.gazekeep.core.diagnostic.CameraAvailabilityStatus
+import cn.rainafter.app.gazekeep.core.engine.DecisionRecord
 import cn.rainafter.app.gazekeep.core.engine.LastOutcome
 import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
@@ -54,6 +58,13 @@ data class SystemInfo(
   val deviceModel: String = "-",
   val systemFingerprint: String = "-",
 )
+data class DiagnosticsSnapshot(
+  val cameraAvailability: CameraAvailabilityStatus = CameraAvailabilityStatus.Unknown,
+  val batteryPercent: Int? = null,
+  val isCharging: Boolean? = null,
+  val powerSaveMode: Boolean? = null,
+)
+
 data class ControllerState(
   val loaded: Boolean = false,
   val config: GazeConfig = GazeConfig(),
@@ -65,6 +76,11 @@ data class ControllerState(
   val serviceRunning: Boolean = false,
   val lastDecision: Attention? = null,
   val lastOutcome: LastOutcome? = null,
+  val lastRecord: DecisionRecord? = null,
+  val lastRecovery: BackendRecoveryRecord? = null,
+  val recoveryStates: Map<BackendId, BackendRecoveryState> = emptyMap(),
+  val unexpectedStopDetected: Boolean = false,
+  val diagnostics: DiagnosticsSnapshot = DiagnosticsSnapshot(),
   val notice: UiNotice? = null,
   val backupNotice: ConfigBackupNotice? = null,
   val apps: List<AppEntry> = emptyList(),

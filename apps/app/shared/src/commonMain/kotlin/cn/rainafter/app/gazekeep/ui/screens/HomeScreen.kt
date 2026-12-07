@@ -1,6 +1,5 @@
 package cn.rainafter.app.gazekeep.ui.screens
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -18,24 +16,25 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState
 import cn.rainafter.app.gazekeep.core.engine.AbortReason
 import cn.rainafter.app.gazekeep.core.engine.DecisionReason
 import cn.rainafter.app.gazekeep.core.engine.LastOutcome
 import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
+import cn.rainafter.app.gazekeep.core.model.BackendLock
 import cn.rainafter.app.gazekeep.core.model.FrameVerdict
 import cn.rainafter.app.gazekeep.core.model.Readiness
 import cn.rainafter.app.gazekeep.core.policy.SkipReason
 import cn.rainafter.app.gazekeep.ui.components.AppScaffold
 import cn.rainafter.app.gazekeep.ui.components.NoticeCard
+import cn.rainafter.app.gazekeep.ui.components.StatusBannerBadge
+import cn.rainafter.app.gazekeep.ui.components.StatusBannerGlyph
 import cn.rainafter.app.gazekeep.ui.components.StatusChip
 import cn.rainafter.app.gazekeep.ui.contract.ControllerState
 import cn.rainafter.app.gazekeep.ui.contract.GazeKeepController
@@ -61,6 +60,9 @@ import gazekeep.shared.generated.resources.home_chip_selftest
 import gazekeep.shared.generated.resources.home_decision_looking
 import gazekeep.shared.generated.resources.home_decision_not_looking
 import gazekeep.shared.generated.resources.home_decision_pending
+import gazekeep.shared.generated.resources.home_diagnostics_entry
+import gazekeep.shared.generated.resources.home_diagnostics_summary_issue
+import gazekeep.shared.generated.resources.home_diagnostics_summary_ok
 import gazekeep.shared.generated.resources.home_info_android_version
 import gazekeep.shared.generated.resources.home_info_app_version
 import gazekeep.shared.generated.resources.home_info_backend_status
@@ -110,6 +112,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Info
+import top.yukonga.miuix.kmp.icon.extended.Scan
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
@@ -163,7 +166,11 @@ internal fun HomeScreen(
                 { onNavigate(SettingsScreen.Apps) }
               }
 
-              UiNotice.SaveFailed -> null
+              UiNotice.SaveFailed -> if (actions.supportsDiagnostics()) {
+                { onNavigate(SettingsScreen.Diagnostics) }
+              } else {
+                null
+              }
             },
           )
         }
@@ -185,6 +192,13 @@ internal fun HomeScreen(
         )
 
         SystemInfoCard(state = state)
+
+        if (actions.supportsDiagnostics()) {
+          DiagnosticsEntryCard(
+            state = state,
+            onClick = { onNavigate(SettingsScreen.Diagnostics) },
+          )
+        }
 
         Card(modifier = Modifier.fillMaxWidth()) {
           BasicComponent(
@@ -317,72 +331,15 @@ private fun StatusBannerCard(state: ControllerState, statusSubtitleOverride: Str
         )
       }
 
-      Canvas(
-        modifier = Modifier
-          .size(92.dp)
-          .align(Alignment.BottomEnd)
-          .offset(x = 12.dp, y = 14.dp),
-      ) {
-        val strokeWidth = 8.dp.toPx()
-        val radius = (size.minDimension - strokeWidth) / 2f
-        val center = Offset(size.width / 2f, size.height / 2f)
-        drawCircle(
-          color = badgeColor,
-          radius = radius,
-          center = center,
-          style = Stroke(width = strokeWidth),
-        )
-        when (status) {
-          HomeRunStatus.Working -> {
-            drawLine(
-              color = badgeColor,
-              start = Offset(size.width * 0.29f, size.height * 0.52f),
-              end = Offset(size.width * 0.45f, size.height * 0.67f),
-              strokeWidth = strokeWidth,
-              cap = StrokeCap.Round,
-            )
-            drawLine(
-              color = badgeColor,
-              start = Offset(size.width * 0.45f, size.height * 0.67f),
-              end = Offset(size.width * 0.72f, size.height * 0.36f),
-              strokeWidth = strokeWidth,
-              cap = StrokeCap.Round,
-            )
-          }
-
-          HomeRunStatus.Waiting -> {
-            drawLine(
-              color = badgeColor,
-              start = Offset(center.x, size.height * 0.30f),
-              end = Offset(center.x, size.height * 0.54f),
-              strokeWidth = strokeWidth,
-              cap = StrokeCap.Round,
-            )
-            drawCircle(
-              color = badgeColor,
-              radius = strokeWidth * 0.55f,
-              center = Offset(center.x, size.height * 0.69f),
-            )
-          }
-
-          HomeRunStatus.Stopped -> {
-            drawLine(
-              color = badgeColor,
-              start = Offset(size.width * 0.34f, size.height * 0.34f),
-              end = Offset(size.width * 0.66f, size.height * 0.66f),
-              strokeWidth = strokeWidth,
-              cap = StrokeCap.Round,
-            )
-            drawLine(
-              color = badgeColor,
-              start = Offset(size.width * 0.66f, size.height * 0.34f),
-              end = Offset(size.width * 0.34f, size.height * 0.66f),
-              strokeWidth = strokeWidth,
-              cap = StrokeCap.Round,
-            )
-          }
-        }
-      }
+      StatusBannerBadge(
+        glyph = when (status) {
+          HomeRunStatus.Working -> StatusBannerGlyph.Check
+          HomeRunStatus.Waiting -> StatusBannerGlyph.Exclamation
+          HomeRunStatus.Stopped -> StatusBannerGlyph.Cross
+        },
+        color = badgeColor,
+        modifier = Modifier.align(Alignment.BottomEnd),
+      )
     }
   }
 }
@@ -403,7 +360,10 @@ private fun SystemInfoCard(state: ControllerState) {
           modifier = Modifier.fillMaxWidth(),
         ) {
           listOf(BackendId.Lsposed, BackendId.Shizuku, BackendId.Accessibility).forEach { id ->
-            val isReady = state.backends[id] == Readiness.Ready
+            val recovery = state.recoveryStates[id]
+            val recoveryClear =
+              recovery == null || recovery is BackendRecoveryState.Idle || recovery is BackendRecoveryState.Recovered
+            val isReady = state.backends[id] == Readiness.Ready && recoveryClear
             StatusChip(
               label = backendName(id),
               statusText = if (isReady) {
@@ -514,4 +474,53 @@ private fun outcomeSubtitle(outcome: LastOutcome): String? = when (outcome.reaso
   }
 
   DecisionReason.Extended -> null
+}
+
+@Composable
+private fun DiagnosticsEntryCard(state: ControllerState, onClick: () -> Unit) {
+  val hasIssue = hasDiagnosticsIssue(state)
+  Card(modifier = Modifier.fillMaxWidth()) {
+    BasicComponent(
+      title = stringResource(Res.string.home_diagnostics_entry),
+      summary = stringResource(
+        if (hasIssue) {
+          Res.string.home_diagnostics_summary_issue
+        } else {
+          Res.string.home_diagnostics_summary_ok
+        },
+      ),
+      endActions = {
+        Icon(
+          imageVector = MiuixIcons.Scan,
+          contentDescription = null,
+          tint = MiuixTheme.colorScheme.onSurface,
+          modifier = Modifier.size(22.dp),
+        )
+      },
+      onClick = onClick,
+    )
+  }
+}
+
+private fun hasDiagnosticsIssue(state: ControllerState): Boolean {
+  if (!state.cameraGranted || !state.selfTestPassed || state.unexpectedStopDetected) return true
+  if (state.config.enabled && (!state.serviceRunning || state.activeBackend == null)) return true
+  val lockedBackendId = when (state.config.backendLock) {
+    BackendLock.Auto -> null
+    BackendLock.Lsposed -> BackendId.Lsposed
+    BackendLock.Shizuku -> BackendId.Shizuku
+    BackendLock.Accessibility -> BackendId.Accessibility
+  }
+  if (lockedBackendId != null) {
+    val recovery = state.recoveryStates[lockedBackendId]
+    return state.backends[lockedBackendId] != Readiness.Ready ||
+      (recovery != null && recovery !is BackendRecoveryState.Idle && recovery !is BackendRecoveryState.Recovered)
+  }
+  val hasReadyOrActive =
+    (state.activeBackend != null && state.backends[state.activeBackend] == Readiness.Ready) ||
+      (!state.config.enabled && state.backends.values.any { it == Readiness.Ready })
+  if (hasReadyOrActive) return false
+  return state.recoveryStates.values.any {
+    it !is BackendRecoveryState.Idle && it !is BackendRecoveryState.Recovered
+  }
 }

@@ -65,6 +65,9 @@
   font-size: 13px;
   color: var(--muted);
 }
+.nav-links a {
+  white-space: nowrap;
+}
 .nav-links a[aria-current="page"] {
   color: var(--accent);
   font-weight: 550;

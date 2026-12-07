@@ -95,6 +95,7 @@ class AttentionCaptureSessionTest {
     assertEquals(Attention.Looking, result.attention)
     assertEquals(1, delivered)
     assertEquals(listOf(FrameVerdict.Looking), result.frames)
+    kotlin.test.assertFalse(result.retriedFastFallback)
   }
 
   @Test fun fastFirstFrameFallsBackToThreeFramesAfterBlink() = runBlocking {
@@ -128,5 +129,6 @@ class AttentionCaptureSessionTest {
     assertEquals(Attention.Looking, result.attention)
     assertEquals(3, delivered)
     assertEquals(3, result.frames.size)
+    kotlin.test.assertTrue(result.retriedFastFallback)
   }
 }

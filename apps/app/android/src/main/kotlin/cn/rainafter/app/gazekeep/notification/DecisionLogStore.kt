@@ -1,7 +1,10 @@
 package cn.rainafter.app.gazekeep.notification
 
+import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryOutcome
+import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryRecord
 import cn.rainafter.app.gazekeep.core.engine.DecisionReason
 import cn.rainafter.app.gazekeep.core.engine.DecisionRecord
+import cn.rainafter.app.gazekeep.core.model.ConfigBackupCodec
 import cn.rainafter.app.gazekeep.ui.contract.LogEntry
 import cn.rainafter.app.gazekeep.ui.contract.LogLevel
 import java.io.File
@@ -12,7 +15,12 @@ import java.util.concurrent.atomic.AtomicLong
  * 每条记录独立保存，清理不需读取包名或其他记录内容。调用方使用单一 IO 队列。
  * 时间戳取事件发生时刻（由调用方传入），排队写盘不改变记录时间；保留期清理由调用方定期触发，写入不扫描目录。
  */
-class DecisionLogStore(private val directory: File, private val clock: () -> Long = System::currentTimeMillis) {
+class DecisionLogStore(
+  private val directory: File,
+  private val appVersion: String = "unknown",
+  private val clock: () -> Long = System::currentTimeMillis,
+) {
+  constructor(directory: File, clock: () -> Long) : this(directory, "unknown", clock)
   private var enabled = false
   private val sequence = AtomicLong(0L)
 
@@ -51,15 +59,26 @@ class DecisionLogStore(private val directory: File, private val clock: () -> Lon
 
       DecisionReason.FailedExtend -> LogLevel.Error
     }
+    val safeAppVersion = appVersion.replace(UNSAFE_CHARS, " ").trim().ifEmpty { "unknown" }
     val details = buildList {
       add("reason=${record.reason}")
       add("attention=${record.attention ?: "-"}")
       add("extended=${record.extended}")
       add("backend=${record.backend ?: "-"}")
+      add("camera=${record.attemptedCamera}")
       record.latencyMs?.let { add("latencyMs=$it") }
+      record.cameraOpenMs?.let { add("openMs=$it") }
+      record.inferenceMs?.let { add("inferMs=$it") }
+      add("retryFallback=${record.retriedFastFallback}")
+      record.batteryPercent?.let { add("battery=$it") }
+      record.isCharging?.let { add("charging=$it") }
+      record.powerSaveMode?.let { add("powerSave=$it") }
+      add("maxHold=${record.inMaxHoldLimit}")
       record.skipReason?.let { add("skip=$it") }
       record.abortReason?.let { add("abort=$it") }
       record.frameReason?.let { add("frame=$it") }
+      add("appVersion=$safeAppVersion")
+      add("schemaVersion=${ConfigBackupCodec.CURRENT_SCHEMA_VERSION}")
     }.joinToString(" ")
     return writeEntry(
       atMs = atMs,
@@ -67,6 +86,38 @@ class DecisionLogStore(private val directory: File, private val clock: () -> Lon
       tag = "Decision",
       target = target,
       message = "DecisionRecord [main] $details",
+    )
+  }
+
+  @Synchronized fun appendRecovery(record: BackendRecoveryRecord, atMs: Long = clock()): LogEntry? {
+    if (!enabled) return null
+    val level = when (record.outcome) {
+      BackendRecoveryOutcome.Recovered -> LogLevel.Info
+
+      BackendRecoveryOutcome.Failed -> LogLevel.Warning
+
+      BackendRecoveryOutcome.RateLimited,
+      BackendRecoveryOutcome.Unrecoverable,
+      -> LogLevel.Error
+    }
+    val safeReason = record.triggerReason.replace(UNSAFE_CHARS, " ").trim().ifEmpty { "unknown" }
+    val safeAppVersion = appVersion.replace(UNSAFE_CHARS, " ").trim().ifEmpty { "unknown" }
+    val message = buildList {
+      add("BackendRecovery [main]")
+      add("backend=${record.backend}")
+      add("outcome=${record.outcome}")
+      add("attempts=${record.attempts}")
+      add("delayMs=${record.lastDelayMs ?: "-"}")
+      add("reason=$safeReason")
+      add("appVersion=$safeAppVersion")
+      add("schemaVersion=${ConfigBackupCodec.CURRENT_SCHEMA_VERSION}")
+    }.joinToString(" ")
+    return writeEntry(
+      atMs = atMs,
+      level = level,
+      tag = "BackendRecovery",
+      target = record.backend.name,
+      message = message,
     )
   }
 

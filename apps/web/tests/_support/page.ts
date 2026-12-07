@@ -76,6 +76,23 @@ export async function mountChangelog(lang: "zh" | "en", { theme = "dark" as "dar
   };
 }
 
+/** 挂载 Astro 渲染的兼容性矩阵子页并初始化脚本。 */
+export async function mountCompatibility(lang: "zh" | "en", { theme = "dark" as "dark" | "light" | "system" } = {}) {
+  const initialUrl = `${location.pathname}${location.search}${location.hash}`;
+  const page = inject("compatibilityPages")[lang];
+  const root = document.documentElement;
+  root.lang = page.lang;
+  root.dataset.page = "compatibility";
+  applyTestTheme(theme);
+  document.body.innerHTML = page.body;
+  scrollTo(0, 0);
+  const { initSubpage } = await import("../../src/scripts/subpage.ts");
+  initSubpage("compatibility");
+  return {
+    unmount: createUnmount(initialUrl),
+  };
+}
+
 /** 内屏加载在 requestIdleCallback（最长 1.5 秒）后才开始，繁忙机器上还会更慢；等待内屏事件统一使用此上限。 */
 export const SHOWCASE_TIMEOUT = 15_000;
 

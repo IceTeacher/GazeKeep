@@ -28,6 +28,7 @@ class SessionBackendOrchestratorTest {
     override val id: BackendId,
     initial: Readiness = Readiness.NeedsSetup(SetupStep.StartShizuku),
     private val onAttach: suspend (FakeBackend) -> Unit = {},
+    private val onRecheck: (FakeBackend) -> Boolean = { false },
   ) : KeepAwakeBackend {
     val mutableReadiness = MutableStateFlow(initial)
     override val readiness: StateFlow<Readiness> = mutableReadiness
@@ -41,6 +42,8 @@ class SessionBackendOrchestratorTest {
     override suspend fun detach() {
       attached = false
     }
+
+    override fun recheckReadiness(): Boolean = onRecheck(this)
 
     override suspend fun extend(token: ExtendToken) = ExtendResult.Done
     override suspend fun release() = Unit
@@ -320,6 +323,160 @@ class SessionBackendOrchestratorTest {
         ),
         changes,
       )
+    } finally {
+      orch.cancel()
+      scope.cancel()
+    }
+  }
+
+  @Test
+  fun autoModeFallbackSuppressesAlertsWhileLockedBackendAlertsAndRetriesRateLimited() = runBlocking {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    var shizukuRetried = false
+    val shizuku = object : KeepAwakeBackend {
+      override val id = BackendId.Shizuku
+      override val readiness = MutableStateFlow<Readiness>(Readiness.Unavailable("timeout"))
+      override val recoveryState = MutableStateFlow<cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState>(
+        cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState.RateLimited("timeout", 6),
+      )
+      override suspend fun extend(token: ExtendToken) = ExtendResult.Done
+      override suspend fun release() = Unit
+      override suspend fun attach() = Unit
+      override suspend fun detach() = Unit
+      override fun retryRecovery(): Boolean {
+        shizukuRetried = true
+        return true
+      }
+    }
+    val lsposed = FakeBackend(BackendId.Lsposed, Readiness.NeedsSetup(SetupStep.InstallFramework))
+    val a11y = FakeBackend(BackendId.Accessibility, Readiness.Ready)
+    val recoveryUpdates = mutableListOf<Pair<BackendId, cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState>>()
+    val orch = SessionBackendOrchestrator(
+      lock = BackendLock.Auto,
+      scope = scope,
+      createShizuku = { shizuku },
+      hasPendingShizukuBind = { false },
+      createLsposed = { lsposed },
+      currentAccessibility = { a11y },
+      accessibilityAvailability = MutableStateFlow(a11y),
+      onBackendChanged = { _, _ -> },
+      ioDispatcher = Dispatchers.Unconfined,
+      onRecoveryState = { id, state -> recoveryUpdates += id to state },
+    )
+    try {
+      orch.start()
+      assertEquals(BackendId.Accessibility, orch.activeBackendId)
+      assertTrue(recoveryUpdates.any { it.first == BackendId.Shizuku })
+      // Auto mode has Accessibility active -> Shizuku RateLimited must NOT trigger unavailable/failed alert.
+      assertNull(
+        SessionBackendOrchestrator.shouldAlertOnRecoveryFailure(
+          lock = BackendLock.Auto,
+          failedBackend = BackendId.Shizuku,
+          state = shizuku.recoveryState.value,
+          activeBackend = orch.activeBackendId,
+        ),
+      )
+      // Manual lock on Shizuku with RateLimited MUST emit BackendFailed alert.
+      assertEquals(
+        cn.rainafter.app.gazekeep.core.engine.Alert.BackendFailed,
+        SessionBackendOrchestrator.shouldAlertOnRecoveryFailure(
+          lock = BackendLock.Shizuku,
+          failedBackend = BackendId.Shizuku,
+          state = shizuku.recoveryState.value,
+          activeBackend = null,
+        ),
+      )
+      assertTrue(orch.retryRateLimited())
+      assertTrue(shizukuRetried)
+    } finally {
+      orch.cancel()
+      scope.cancel()
+    }
+  }
+
+  @Test
+  fun syncBackendReadinessRechecksNeedsSetupShizukuAndActivatesAutoFromNull() = runBlocking {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    var granted = false
+    val shizuku = FakeBackend(
+      BackendId.Shizuku,
+      Readiness.NeedsSetup(SetupStep.GrantShizukuPermission),
+      onRecheck = { backend ->
+        if (!granted) {
+          false
+        } else {
+          backend.mutableReadiness.value = Readiness.Ready
+          true
+        }
+      },
+    )
+    val lsposed = FakeBackend(BackendId.Lsposed, Readiness.NeedsSetup(SetupStep.InstallFramework))
+    val selections = mutableListOf<BackendId?>()
+    val orch = orchestrator(scope, BackendLock.Auto, shizuku, lsposed = lsposed, selections = selections)
+    try {
+      orch.start()
+      assertEquals(listOf<BackendId?>(null), selections)
+      assertNull(orch.activeBackendId)
+
+      granted = true
+      assertTrue(orch.syncBackendReadiness())
+      assertEquals(listOf<BackendId?>(null, BackendId.Shizuku), selections)
+      assertEquals(BackendId.Shizuku, orch.activeBackendId)
+    } finally {
+      orch.cancel()
+      scope.cancel()
+    }
+  }
+
+  @Test
+  fun syncBackendReadinessUpgradesAutoFromAccessibilityToShizuku() = runBlocking {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    var granted = false
+    val shizuku = FakeBackend(
+      BackendId.Shizuku,
+      Readiness.NeedsSetup(SetupStep.GrantShizukuPermission),
+      onRecheck = { backend ->
+        if (!granted) {
+          false
+        } else {
+          backend.mutableReadiness.value = Readiness.Ready
+          true
+        }
+      },
+    )
+    val lsposed = FakeBackend(BackendId.Lsposed, Readiness.NeedsSetup(SetupStep.InstallFramework))
+    val a11y = FakeBackend(BackendId.Accessibility, Readiness.Ready)
+    val selections = mutableListOf<BackendId?>()
+    val orch = orchestrator(scope, BackendLock.Auto, shizuku, lsposed = lsposed, a11y = a11y, selections = selections)
+    try {
+      orch.start()
+      assertEquals(listOf<BackendId?>(BackendId.Accessibility), selections)
+
+      granted = true
+      assertTrue(orch.syncBackendReadiness())
+      assertEquals(listOf<BackendId?>(BackendId.Accessibility, BackendId.Shizuku), selections)
+      assertEquals(BackendId.Shizuku, orch.activeBackendId)
+    } finally {
+      orch.cancel()
+      scope.cancel()
+    }
+  }
+
+  @Test
+  fun accessibilityReattachesInlineBeforeInitialSelectionWithoutSpuriousNull() = runBlocking {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    val shizuku = FakeBackend(BackendId.Shizuku, Readiness.NeedsSetup(SetupStep.StartShizuku))
+    val lsposed = FakeBackend(BackendId.Lsposed, Readiness.NeedsSetup(SetupStep.InstallFramework))
+    val a11y = FakeBackend(
+      BackendId.Accessibility,
+      Readiness.NeedsSetup(SetupStep.EnableAccessibilityService),
+      onAttach = { it.mutableReadiness.value = Readiness.Ready },
+    )
+    val selections = mutableListOf<BackendId?>()
+    val orch = orchestrator(scope, BackendLock.Auto, shizuku, lsposed = lsposed, a11y = a11y, selections = selections)
+    try {
+      orch.start()
+      assertEquals(listOf<BackendId?>(BackendId.Accessibility), selections)
     } finally {
       orch.cancel()
       scope.cancel()

@@ -1,5 +1,7 @@
 package cn.rainafter.app.gazekeep.core.engine
 
+import cn.rainafter.app.gazekeep.core.diagnostic.DiagnosticMapper
+import cn.rainafter.app.gazekeep.core.diagnostic.DiagnosticReason
 import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.FrameVerdict
@@ -44,4 +46,19 @@ data class DecisionRecord(
   val skipReason: SkipReason? = null,
   val abortReason: AbortReason? = null,
   val frameReason: FrameVerdict.Reason? = null,
+  val diagnosticReason: DiagnosticReason = DiagnosticMapper.fromFields(
+    reason,
+    attention,
+    skipReason,
+    abortReason,
+    frameReason,
+  ).reason,
+  val attemptedCamera: Boolean = false,
+  val cameraOpenMs: Long? = null,
+  val inferenceMs: Long? = null,
+  val retriedFastFallback: Boolean = false,
+  val batteryPercent: Int? = null,
+  val isCharging: Boolean? = null,
+  val powerSaveMode: Boolean? = null,
+  val inMaxHoldLimit: Boolean = false,
 )

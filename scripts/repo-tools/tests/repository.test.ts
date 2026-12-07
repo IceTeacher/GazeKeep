@@ -133,12 +133,18 @@ describe("仓库文档与架构守卫", { concurrency: 4 }, () => {
     const validResult = await f.check("check-docs.ts");
     assert.equal(validResult.status, 0, validResult.stderr);
 
-    // 测试 --extract-release 提取章节
+    // 测试 --extract-release 提取先中文后英文的双语章节
     const out = join(f.root, "extracted.md");
     const extractOk = await f.check("check-docs.ts", "--extract-release", "v1.2.0", "--output", out);
     assert.equal(extractOk.status, 0, extractOk.stderr);
-    assert.match(readFileSync(out, "utf8"), /^## 更新日志\n/);
-    assert.doesNotMatch(readFileSync(out, "utf8"), /^# v1\.2\.0/m);
+    const extracted = readFileSync(out, "utf8");
+    assert.match(extracted, /^## 更新日志\n/);
+    assert.match(extracted, /\n\n---\n\n## Changelog\n/);
+    assert.match(extracted, /\n\n## Setup\n/);
+    assert.ok(extracted.indexOf("## 更新日志") < extracted.indexOf("## 启用步骤"));
+    assert.ok(extracted.indexOf("## 启用步骤") < extracted.indexOf("## Changelog"));
+    assert.ok(extracted.indexOf("## Changelog") < extracted.indexOf("## Setup"));
+    assert.doesNotMatch(extracted, /^# v1\.2\.0/m);
 
     const extractMissing = await f.check("check-docs.ts", "--extract-release", "v9.9.9");
     assert.notEqual(extractMissing.status, 0);

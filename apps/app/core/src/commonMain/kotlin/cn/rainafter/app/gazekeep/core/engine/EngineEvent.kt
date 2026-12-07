@@ -26,15 +26,26 @@ sealed interface EngineEvent {
     val foregroundPackage: String? = null,
     val deadline: TimeoutDeadline? = null,
     val isCharging: Boolean? = null,
+    val batteryPercent: Int? = null,
+    val powerSaveMode: Boolean? = null,
   ) : EngineEvent
   data class CaptureFinished(
     val attention: Attention,
     val frames: List<FrameVerdict>,
     val latencyMs: Long,
     val token: ExtendToken? = null,
+    val cameraOpenMs: Long? = null,
+    val inferenceMs: Long? = null,
+    val fastFallback: Boolean = false,
   ) : EngineEvent
-  data class CaptureAborted(val reason: AbortReason, val token: ExtendToken? = null, val latencyMs: Long? = null) :
-    EngineEvent
+  data class CaptureAborted(
+    val reason: AbortReason,
+    val token: ExtendToken? = null,
+    val latencyMs: Long? = null,
+    val cameraOpenMs: Long? = null,
+    val inferenceMs: Long? = null,
+    val fastFallback: Boolean = false,
+  ) : EngineEvent
   data class ExtendFinished(val result: ExtendResult, val token: ExtendToken? = null) : EngineEvent
   data object CameraPermissionLost : EngineEvent
 }

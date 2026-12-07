@@ -35,7 +35,7 @@
   - 描述推荐采用「动词 + 名词 + 效果/目的」结构（如 `feat(android): ✨ 新增系统快捷设置磁贴以支持一键启停`）。
 - **代码格式与静态检查**：UTF-8、LF、2 空格缩进、行宽 120。Kotlin 由 `ktlint` 按 `.editorconfig` 检查；TS/JS/Astro/CSS/HTML/MD/JSON/YAML 由根配置 `.oxfmtrc.json`（`oxfmt`）与 `.oxlintrc.json`（`oxlint`，警告即阻断）检查；XML 只验语法不格式化。仓库脚本使用 Node 原生类型剥离直接运行 `.ts`（只用可擦除语法，相对导入带 `.ts` 后缀）。Lefthook `pre-commit` 仅检查暂存文件。
 
-## 测试策略与七条必守不变量
+## 测试策略与十二条必守不变量
 
 ### 风险驱动验证原则
 
@@ -46,9 +46,9 @@
 | **UI 页面、视觉、滚动或截图**    | 定义用户可见场景，运行 `:shared:testAndroidHostTest` 或 `web test:browser:docker`      |
 | **相机、传感器、ROM 或特权后端** | 主机单测隔离协作逻辑 + 实机套件 `test:device` 及下方实机矩阵；缺设备条件如实记录未执行 |
 
-### 七条必守不变量（Invariants）
+### 十二条必守不变量（Invariants）
 
-任何纯逻辑或协议改动必须由自动化测试覆盖以下不变量，评审绝不允许放宽断言：
+任何纯逻辑或协议改动必须由自动化测试覆盖以下 12 条不变量，评审绝不允许放宽断言：
 
 1. **`Unknown` 不产生 `Extend`**（看不清、暗光、多脸、异常一律放行熄屏）。
 2. **采帧期间真实触摸取消采集且不 `Extend`**。
@@ -57,6 +57,11 @@
 5. **多张人脸（`MultipleFaces`）绝不判为 `Looking`**。
 6. **后端切换期间取消旧会话且不 `Extend`**。
 7. **LSPosed 过期 `seq` 返回 `STALE` 且绝不调用系统 `userActivity`**。
+8. **前摄占用安全避让，且诊断探针零开摄**：相机被占用或状态不可确认时仅跳过，诊断页可用性探针只监听 `CameraManager.AvailabilityCallback`，绝不打开相机或触发隐私绿点。
+9. **最小权限与零原图/零敏感标识外泄**：全仓保持零联网、零存储、零忽略电池优化权限，日志与崩溃上下文绝不包含原图、人脸坐标/欧拉角/概率、序列号或 `dumpsys` 转储；诊断页仅读取受限运行态，不导出或外泄敏感内容。
+10. **手动锁定绝不静默切换后端**：`BackendLock` 为固定后端时不可用只报告阻塞与引导，绝不回退到其他后端。
+11. **重连与异常恢复期间零误写**：`Shizuku` / `LSPosed` 在退避重连期间处于未就绪态，绝不产生 `userActivity`、`Extend` 或无效开摄。
+12. **诚实归因原则**：安全避让（如省电/低电/未入白名单/暗光/口袋/倒扣/多脸/Touch 取消/`MaxHold`）绝不在 UI 中标记为系统故障，系统错误也绝不伪装成“未注视屏幕”。
 
 ## 测试分层与入口
 
@@ -105,7 +110,7 @@
    - `web-preview` / `web-production`：待以上全部门禁通过后下载 `web-dist`，经 `package:edgeone` 隔离环境变量打包后通过 `edgeone makers deploy` 直传（含最多 3 次重试）并执行 `check-web-deploy.ts` 线上冒烟。
 2. **`release.yml`**（仅 `v*.*.*` tag 触发）：
    - `gate`：无安装直跑校验 `tag == v<versionName>`、提交位于 `main`、`docs/CHANGELOG.md` 与 `docs/CHANGELOG.en.md` 包含该版本非空章节，并等待 `main` 上同一提交的 `pipeline.yml` 成功。
-   - `release-apk`：在受保护的 `release` 环境中注入正式签名密钥库（RSA 4096 `CN=GazeKeep`，SHA-256 指纹 `bbf8c24ed81ccf9856f290598a328e6046eff3a31c934423b4f51fe47514d94f`），构建 R8 压缩的四架构 Release APK（`arm64-v8a`、`armeabi-v7a`、`x86_64`、`universal`），并发执行各包原生 ZIP 解析 `verify:apk` 与 `apksigner` 指纹校验，提取 `docs/CHANGELOG.md` 对应版本章节并追加生成的「`## 安装包`」表格，发布为 GitHub Pre-release。
+   - `release-apk`：在受保护的 `release` 环境中注入正式签名密钥库（RSA 4096 `CN=GazeKeep`，SHA-256 指纹 `bbf8c24ed81ccf9856f290598a328e6046eff3a31c934423b4f51fe47514d94f`），构建 R8 压缩的四架构 Release APK（`arm64-v8a`、`armeabi-v7a`、`x86_64`、`universal`），并发执行各包原生 ZIP 解析 `verify:apk` 与 `apksigner` 指纹校验，先中文后英文提取 `docs/CHANGELOG.md` 与 `docs/CHANGELOG.en.md` 对应版本章节并追加双语「`## 安装包 / Packages`」说明与表格，发布为 GitHub Pre-release。
 3. **`lsposed-repo.yml`**（GitHub Release 转为正式版 `released` 或手动指定正式版 tag 触发）：
    - 下载四个 APK 重新核对 SHA-256 与签名指纹，将 `apps/app/distribution/lsposed/{SCOPE,SOURCE_URL,SUMMARY}` 与由根 `README.md` 转换绝对链接生成的 `README.md` 推送至 `Xposed-Modules-Repo/cn.rainafter.app.gazekeep`，并以 `<versionCode>-<versionName>` 创建模块 Release（显式 `--draft=false` 触发官方 bot 索引）。
 

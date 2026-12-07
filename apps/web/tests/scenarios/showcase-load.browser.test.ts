@@ -120,7 +120,7 @@ test("主页同构预览对齐子集字体、色板、SVG 图标与几何高度"
   expect(getComputedStyle(card).backgroundColor).toBe("rgb(36, 36, 36)");
   expect(getComputedStyle(nav).height).toBe("65px");
   expect(getComputedStyle(nav).paddingTop).toBe("9px");
-  expect(ring.getAttribute("viewBox")).toBe("0 0 92 92");
+  expect(ring.getAttribute("viewBox")).toBe("0 0 104 104");
   expect(tabIcons).toHaveLength(2);
   for (const icon of tabIcons) expect(icon.getAttribute("viewBox")).toBe("0 0 24 24");
 

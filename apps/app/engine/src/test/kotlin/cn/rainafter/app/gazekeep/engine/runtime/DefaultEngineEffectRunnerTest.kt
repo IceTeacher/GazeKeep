@@ -112,7 +112,9 @@ class DefaultEngineEffectRunnerTest {
     try {
       runner.run(EngineEffect.RunGates(deadline), events::add)
       assertEquals(
-        listOf<EngineEvent>(EngineEvent.GateResult(GateDecision.Skip(SkipReason.ScreenOff), "app", deadline, false)),
+        listOf<EngineEvent>(
+          EngineEvent.GateResult(GateDecision.Skip(SkipReason.ScreenOff), "app", deadline, false, null, false),
+        ),
         events,
       )
     } finally {
@@ -139,7 +141,9 @@ class DefaultEngineEffectRunnerTest {
       runner.run(EngineEffect.RunGates(deadline), events::add)
       assertEquals(1, sampled)
       assertEquals(
-        listOf<EngineEvent>(EngineEvent.GateResult(GateDecision.Skip(SkipReason.Pocket), "app", deadline, false)),
+        listOf<EngineEvent>(
+          EngineEvent.GateResult(GateDecision.Skip(SkipReason.Pocket), "app", deadline, false, null, false),
+        ),
         events,
       )
     } finally {
@@ -177,8 +181,8 @@ class DefaultEngineEffectRunnerTest {
       assertEquals(listOf(false, true), observedIncludeFaceDown)
       assertEquals(
         listOf<EngineEvent>(
-          EngineEvent.GateResult(GateDecision.Proceed, "app", deadline, isCharging = true),
-          EngineEvent.GateResult(GateDecision.Proceed, "app", deadline, isCharging = true),
+          EngineEvent.GateResult(GateDecision.Proceed, "app", deadline, isCharging = true, powerSaveMode = false),
+          EngineEvent.GateResult(GateDecision.Proceed, "app", deadline, isCharging = true, powerSaveMode = false),
         ),
         events,
       )
@@ -349,6 +353,54 @@ class DefaultEngineEffectRunnerTest {
       assertTrue(cleanedUp)
       assertTrue(quiesceDone.isCompleted)
       assertTrue(events.isEmpty())
+    } finally {
+      runner.close()
+      scope.cancel()
+    }
+  }
+
+  @Test
+  fun forwardsBatteryPowerSaveAndCaptureTimingsIntoEvents() = runBlocking {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    val deadline = TimeoutDeadline(10_000L, ExtendToken.Seq(5L))
+    val gate = object : GateProbe {
+      override suspend fun collect() = proceedingInput.copy(
+        batteryPercent = 27,
+        isCharging = false,
+        powerSaveMode = true,
+      )
+    }
+    val detailedResult = AttentionCaptureResult(
+      attention = Attention.Looking,
+      frames = emptyList(),
+      elapsedMs = 490L,
+      outcome = CaptureOutcome.Completed,
+      timings = cn.rainafter.app.gazekeep.engine.capture.CaptureTimings(
+        firstFrameMs = 380L,
+        classifyMs = listOf(42L, 38L),
+        tailMs = 30L,
+      ),
+      retriedFastFallback = true,
+    )
+    val runner = runner(
+      scope = scope,
+      gate = gate,
+      capture = { detailedResult },
+      config = GazeConfig(appFilterMode = AppFilterMode.All),
+    )
+    val events = mutableListOf<EngineEvent>()
+    try {
+      runner.run(EngineEffect.RunGates(deadline), events::add)
+      runner.run(EngineEffect.StartCapture(plan), events::add)
+      val gateEvent = assertIs<EngineEvent.GateResult>(events[0])
+      assertEquals(27, gateEvent.batteryPercent)
+      assertEquals(false, gateEvent.isCharging)
+      assertEquals(true, gateEvent.powerSaveMode)
+
+      val captureEvent = assertIs<EngineEvent.CaptureFinished>(events[1])
+      assertEquals(380L, captureEvent.cameraOpenMs)
+      assertEquals(80L, captureEvent.inferenceMs)
+      assertTrue(captureEvent.fastFallback)
     } finally {
       runner.close()
       scope.cancel()

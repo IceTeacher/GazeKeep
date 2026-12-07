@@ -1,6 +1,6 @@
 # 任务清单与实测基线
 
-本页仅维护当前有效实测基线（耗时、功耗、兼容表现）与未完成事项（Backlog），不累积历史调试流水。产品与开发规范见 [product.md](../product.md) 与 [development.md](../development.md)，版本迭代规划见 [v1.1.7 迭代规划](v1.1.7.md) 与 [v1.1.8 迭代规划](v1.1.8.md)。
+本页仅维护当前有效实测基线（耗时、功耗、兼容表现）与未完成事项（Backlog），不累积历史调试流水。产品与开发规范见 [product.md](../product.md) 与 [development.md](../development.md)，历史与当前迭代规划见 [v1.1.7 迭代规划](v1.1.7.md)、[v1.1.8 迭代规划](v1.1.8.md) 与 [v1.2.0 迭代规划](v1.2.0.md)。
 
 ## 当前实测环境与验收基线（至 `v1.1.8` / `versionCode = 10`）
 
@@ -15,10 +15,16 @@
 
 ## 未完成事项（Backlog）
 
-- [x] **完成 `v1.1.7` 合并与打 tag**：PR #35 已合并至 `dev` → `main`（`89df0ea`）并已打 `v1.1.7` tag；正式签名包真机复验与 LSPosed 仓库发布闭环见下方独立条目。
-- [x] **推进与验收 `v1.1.8`**：按 [v1.1.8 迭代规划](v1.1.8.md) 已完成主机全量门禁、Xiaomi 12 Pro（HyperOS 2）真机验收（充电豁免与拔电 `MaxHold` 恢复、满电拔线 `status=5` 零误判、关闭倒扣门控平躺仰视保亮、后台策略直达及 `test:device` 4 通 1 保护性跳过）及 `v1.1.8` 版本号与双语更新日志收口，待合并 `dev`/`main` 并打 tag 发布。
-- [ ] **跨 ROM 与 Android 版本实机矩阵**：在 Xiaomi 12 Pro（HyperOS 2）以外的 ROM（ColorOS、OriginOS、OneUI、原生 AOSP）上补验相机抢占、传感器首报延迟、应用列表预装系统应用标志、无障碍前台识别与后台冻结策略。
-- [ ] **LSPosed 与 Shizuku 深度异常矩阵**：执行 Sui/Shizuku 服务端进程重启后的超时恢复；在独立选择旧登记的框架上回归 `legacy` 入口；补充旧 `seq` 拒绝与多 ROM 相机隐私指示器降级实测。
-- [ ] **正式签名 Release 实机全量验收**：由 CI 对 `v1.1.7` tag 执行正式签名多 ABI 构建与指纹核对，在真机与 32 位环境补验正式签名包覆盖安装、锁屏/横屏磁贴交互与外接功率计/断开 ADB 的长时续航。
-- [ ] **LSPosed 官方模块仓库闭环**：确认正式版触发 `lsposed-repo.yml` 同步后非草稿发布、官方索引 bot 构建成功，并在 LSPosed 管理器内验证检索与更新提示。
-- [ ] **官网跨端与弱网实测**：在 Safari / iOS 真机、真实 WebGPU 120Hz 设备及弱网环境下补验触摸缩放、Shader 恢复与生产 CDN `.wasm` 的 Brotli/缓存响应头；下线旧 Cloudflare Pages 项目。
+- [x] **完成 `v1.1.7` 与 `v1.1.8` 合并发版及模块仓库同步**：PR #35（`v1.1.7`，`89df0ea`）与 PR #37（`v1.1.8`，`cd3e010`）已合并至 `dev` / `main` 并完成 GitHub Release 正式发布；`lsposed-repo.yml` 已同步发布 `10-1.1.8`。
+- [ ] **正式签名四 ABI 覆盖安装与无 ADB 长时验收**：
+  - _代码 / 自动化状态_：`release.yml` 已接入四架构（`arm64-v8a` / `armeabi-v7a` / `x86_64` / `universal`）正式签名构建与 `verify:apk` 静态门禁；`x86_64` 已在模拟器完成 `:e2e` 自动化验证。
+  - _真机 / 线上验收状态_：待在主力 64 位真机完成 `v1.1.8 → v1.2.0` 正式签名覆盖安装/互装、断 ADB 与充电长时阅读、`MaxHold` 真实熄屏与锁屏/横屏磁贴复验；`armeabi-v7a` 独立 32 位真机待设备条件具备后补测。
+- [ ] **LSPosed 管理器客户端检索与更新提示实测**：
+  - _代码 / 自动化状态_：`lsposed-repo.yml` 与 `verify:lsposed-repo` 门禁已就绪且 `10-1.1.8` 已同步至模块仓库。
+  - _真机 / 线上验收状态_：待在真机 LSPosed 管理器客户端核验检索索引、详情页与后续 `11-1.2.0` 更新检出提示。
+- [ ] **跨 ROM（ColorOS / OriginOS / One UI / 原生 AOSP）与 32 位真机矩阵**：
+  - _代码 / 自动化状态_：结构化兼容性矩阵数据源与双语 ROM 后台策略引导已对齐，对未实测 ROM 均按「理论支持 / 待实机验证」公开标注。
+  - _真机 / 线上验收状态_：除 `Xiaomi 12 Pro / HyperOS 2` 外，ColorOS、OriginOS、One UI、原生 AOSP、Android 13/15 真机与 32 位硬件矩阵仍待依设备条件补充实测。
+- [ ] **官网跨端（Safari / iOS、WebGPU 120Hz、弱网、CDN Brotli 响应头）与清理旧 Cloudflare Pages**：
+  - _代码 / 自动化状态_：`apps/web` 单测、`test:browser:docker` 与 `build` 已覆盖无头 Chromium 交互与视觉回归。
+  - _真机 / 线上验收状态_：待在 Safari / iOS 真机、120Hz WebGPU 设备与弱网环境补验，线上核查生产 CDN `.wasm` 的 `Content-Encoding: br` / `Cache-Control` 响应头，并下线旧 Cloudflare Pages 项目。

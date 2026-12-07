@@ -125,21 +125,25 @@ Last touch
 
 ### Power-Saving Details
 
-- After two consecutive confirmed looks, the next round shortens the lead time by 3 seconds (minimum 4 seconds) and samples at most 2 frames, so the camera is open for less time during sustained reading.
+- After two consecutive confirmed looks, the next round shortens the lead time by 3 seconds (minimum 4 seconds) and enters the steady-state single-frame fast path (finishing immediately on a confirmed first frame, or falling back to standard 3-frame 2-vote if the first frame misses), cutting camera-on time during sustained reading.
 - After two consecutive "too dark to tell" results with ambient light below 3 lux, later checks are skipped without opening the camera; they resume automatically when it gets brighter.
 - Sensors are read only in a window of about 1 second after all other gates pass, released as soon as readings arrive, and unregistered immediately when the screen turns off.
 - The Shizuku backend stops reading the system power state while the screen is off, and reads less often while another app keeps the screen on by itself (for example, during video playback).
-- Measured on a Xiaomi 12 Pro: about 0.4 seconds from the start of sampling to the first frame, and about 0.6–0.9 seconds for a whole sampling round.
+- Measured on a Xiaomi 12 Pro: about 0.45 seconds per steady-state single-frame round (and about 0.6–0.9 seconds for a standard 2-frame round).
 
 ## Tuning Recommendations
 
-| Setting                 | Default            | Recommendation                                                                                                                                   |
-| :---------------------- | :----------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Detection lead time     | 8 seconds          | Choose 5 or 8 seconds, or a custom 0–60 seconds. Increase it on devices with a slow camera start or a very short dim phase                       |
-| Sensitivity             | Standard           | "Standard" requires facing forward with eyes open; switch to "Relaxed" (facing forward only) if reflective glasses make eye detection unreliable |
-| Maximum keep-awake time | 30 minutes         | Keep it as a safety net for falling asleep or forgetting the phone; it can be customized or set to unlimited                                     |
-| App scope               | Selected apps only | Detecting only in the apps you need saves the most power; choose "All apps" for global use—camera apps are still skipped                         |
-| Detailed logs           | Off                | Turn on only for troubleshooting; when on, only the last 24 hours are kept, and turning it off clears them                                       |
+| Setting                     | Default                      | Recommendation                                                                                                       |
+| :-------------------------- | :--------------------------- | :------------------------------------------------------------------------------------------------------------------- |
+| Detection lead time         | 8 s                          | Choose 5 s, 8 s, or custom 0–60 s. Increase on devices with slower camera startup or quick dimming                   |
+| Sensitivity                 | Standard: forward, eyes open | Standard requires facing forward with eyes open; switch to Relaxed if reflective glasses make eye detection unstable |
+| Maximum keep-awake time     | 30 min                       | Keep it as a safeguard if you fall asleep or forget the phone; it can be customized or set to unlimited              |
+| Ignore limit while charging | Off                          | Enable for long plugged-in desktop reading; unplugging immediately restores the cap and looking away still sleeps    |
+| App scope                   | Whitelist only               | Best battery life by checking only selected apps; choose "All apps" for global use (camera apps still skipped)       |
+| Pause on Battery Saver      | On                           | Automatically yields camera and keep-awake while system Battery Saver is active                                      |
+| Low battery threshold       | 15% or below                 | Pauses keep-awake while unplugged at or below the threshold; resumes automatically when charging                     |
+| Pause when face down        | On                           | Keep on for normal use; turn off in sufficient light if you often read lying flat holding the phone overhead         |
+| Detailed logs               | Off                          | Enable only while troubleshooting; keeps the last 24 hours and clears immediately when turned off                    |
 
 ## Privacy & Security
 

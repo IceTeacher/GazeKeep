@@ -1,3 +1,52 @@
+# v1.2.0
+
+## Changelog
+
+### Added
+
+- Added the one-tap "Diagnostics" center (accessible from Home, Settings, and Backends): classifies outcomes into "Healthy / Safe yield / Action needed / System fault", prioritizes actionable conclusions with direct fix buttons, and displays environment info (battery, Battery Saver, last foreground app match, and a zero-capture front-camera availability probe via `AvailabilityCallback`), 13 core checks, backend readiness and recovery history, plus latest detection latency breakdown (total / open / inference) and execution path flags (camera opened, 3-frame fallback, max-hold limit).
+- Added an in-memory latest diagnostic snapshot and unified diagnostic reason catalog: explains the most recent detection or skip reason even with "Detailed logs" turned off; turning off the main switch immediately clears the in-memory snapshot while keeping zero raw images, zero face coordinates, and zero sensitive identifiers.
+- Added a bilingual ROM compatibility matrix page on the official website (`/zh/compatibility/` and `/en/compatibility/`), summarizing verified device records, backend trade-offs, and known limitations (untested platforms remain explicitly labeled as pending real-device verification / theoretical support).
+
+### Improved
+
+- Hardened `Auto` and single-backend bounded backoff recovery:
+  - Registered an `IBinder.DeathRecipient` on the LSPosed system service binder for finite backoff recovery on transient failures, while halting retries immediately with guided steps on unrecoverable blocks (missing scope, reboot required, or denied authorization);
+  - Added reconnection rate limiting on the Shizuku backend (stopping background spin after consecutive failure limits until service recovery callback, foreground return, or manual retry) and fixed non-`SecurityException` cleanup and timeout-restore recovery deadlocks;
+  - Suppressed false unavailable alerts in `Auto` mode when a lower-priority backend is already ready and handling keep-awake, enforced strict no-fallback isolation for locked backends, and guaranteed zero `userActivity`, zero camera opens, and zero keep-awake until reconnection completes;
+  - Returning to the foreground refreshes backend readiness, clears rate-limit cooldowns, and recovers unexpectedly terminated services when enabled.
+- Extended "Detailed logs" records with camera attempt, open/inference latency, fast-fallback, battery, and max-hold flags plus dedicated `BackendRecovery` entries (still strictly bounded to 24-hour retention and cleared immediately when disabled).
+- Standardized terminology across the app and website to "keep-awake backend" and improved accessibility grouping for compatibility filters.
+- Updated GitHub Release notes to display bilingual content (Chinese first, followed by English, with bilingual package notes and checksum table).
+
+### Fixed
+
+- Fixed LSPosed host-package UID matching failures after an app in scope is uninstalled and reinstalled.
+- Fixed LSPosed backend falsely reporting ready when registering `DeathRecipient` fails.
+- Fixed Shizuku authorization callback binding, reconnection state misreporting, and backend synchronization races around startup.
+- Fixed false ready/healthy banners on Home, Backends, and Diagnostics when a backend is unrecoverable, disconnected, or missing, added screen-entry refreshes, and fixed redundant/inaccurate Home diagnostic prompts during `Auto` fallback.
+
+## Setup
+
+- Root environment: Enable the module in LSPosed, select the System Framework in scope, reboot, then return to the app to confirm the bridge is ready.
+- Non-root environment: Enable the GazeKeep service in system Accessibility settings, or start Shizuku and grant GazeKeep permission, then return to the app to confirm backend readiness. On Android 13 and later, if the Accessibility toggle is grayed out with "Restricted setting", open App Info, tap the top-right menu to allow restricted settings, then return to Accessibility settings.
+- For both environments: grant camera permission, complete the self-test (looking forward shows "Looking at screen"; looking away shows "Not looking"), choose an app scope and select whitelist/blacklist apps in Settings (or restore a backup via "Settings → Import settings"), then turn on the main toggle (or use the Quick Settings tile). When keep-awake skips or fails unexpectedly, open "Diagnostics" from Home or Settings to inspect the cause and jump to fixes.
+- Background battery policy: on Xiaomi / HyperOS, tap "Background operation" in Settings and choose "No restrictions" (the system force-stops GazeKeep when changing this policy; reopen the app once afterward). On OPPO / OnePlus / realme, vivo / iQOO, Samsung, and Huawei / Honor, tap "Background operation" to open App Info and allow unrestricted background usage per the on-screen hint.
+
+### Tuning Tips
+
+| Setting                     | Default                      | Recommendation                                                                                                       |
+| :-------------------------- | :--------------------------- | :------------------------------------------------------------------------------------------------------------------- |
+| Detection lead time         | 8 s                          | Choose 5 s, 8 s, or custom 0–60 s. Increase on devices with slower camera startup or quick dimming                   |
+| Sensitivity                 | Standard: forward, eyes open | Standard requires facing forward with eyes open; switch to Relaxed if reflective glasses make eye detection unstable |
+| Maximum keep-awake time     | 30 min                       | Recommended as a safeguard if you fall asleep; customizable or set to unlimited                                      |
+| Ignore limit while charging | Off                          | Enable for long plugged-in desktop reading; unplugging immediately restores the cap and looking away still sleeps    |
+| App scope                   | Whitelist only               | Best battery life by checking only selected apps; choose "All apps" for global use (camera apps still skipped)       |
+| Pause on Battery Saver      | On                           | Automatically yields camera and keep-awake while system Battery Saver is active                                      |
+| Low battery threshold       | 15% or below                 | Pauses keep-awake while unplugged at or below the threshold; resumes automatically when charging                     |
+| Pause when face down        | On                           | Keep on for normal use; turn off in sufficient light if you often read lying flat holding the phone overhead         |
+| Detailed logs               | Off                          | Enable only while troubleshooting; keeps the last 24 hours and clears immediately when turned off                    |
+
 # v1.1.8
 
 ## Changelog

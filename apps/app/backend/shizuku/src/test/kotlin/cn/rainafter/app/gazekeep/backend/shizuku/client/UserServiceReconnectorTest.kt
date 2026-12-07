@@ -101,4 +101,46 @@ class UserServiceReconnectorTest {
     runCurrent()
     assertEquals(1, fixture.binds)
   }
+
+  @Test
+  fun entersRateLimitedAfterMaxAttemptsAndResetsOnManualRetry() = runTest {
+    val states = mutableListOf<cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState>()
+    var binds = 0
+    var outcome = false
+    val reconnector = UserServiceReconnector(
+      scope = backgroundScope,
+      binderAlive = { true },
+      bind = {
+        binds++
+        outcome
+      },
+      delaysMs = listOf(1_000L, 2_000L),
+      maxAttempts = 3,
+      uptimeClock = { 9_000L },
+      onStateChanged = states::add,
+    )
+    reconnector.onLost("timeout")
+    advanceTimeBy(1_000L)
+    runCurrent()
+    advanceTimeBy(2_000L)
+    runCurrent()
+    advanceTimeBy(2_000L)
+    runCurrent()
+    assertEquals(3, binds)
+    val limited = states.lastOrNull()
+    kotlin.test.assertIs<cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState.RateLimited>(limited)
+
+    // Further onLost does not spin while rate-limited.
+    reconnector.onLost("timeout")
+    advanceTimeBy(60_000L)
+    runCurrent()
+    assertEquals(3, binds)
+
+    // Manual resetAndRetry clears rate limit and binds again.
+    outcome = true
+    kotlin.test.assertTrue(reconnector.resetAndRetry("manual"))
+    assertEquals(4, binds)
+    reconnector.onConnected()
+    kotlin.test.assertIs<cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState.Recovered>(states.last())
+  }
 }

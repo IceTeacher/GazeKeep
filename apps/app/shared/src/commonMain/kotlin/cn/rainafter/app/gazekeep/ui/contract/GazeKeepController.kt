@@ -19,5 +19,6 @@ interface GazeKeepController {
   fun clearLogs()
   fun refreshLogs()
   fun refresh()
+  suspend fun runDiagnostics() {}
   suspend fun loadApps()
 }

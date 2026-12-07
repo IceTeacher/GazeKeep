@@ -1,6 +1,8 @@
 package cn.rainafter.app.gazekeep.notification
 
 import android.content.Context
+import cn.rainafter.app.gazekeep.controller.readSystemInfo
+import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryRecord
 import cn.rainafter.app.gazekeep.core.engine.DecisionRecord
 import cn.rainafter.app.gazekeep.engine.config.ConfigStore
 import cn.rainafter.app.gazekeep.ui.contract.LogEntry
@@ -16,7 +18,10 @@ import kotlinx.coroutines.launch
 
 /** 应用进程单例，配置、写入、读取与清理共享串行队列；日志故障不传播到引擎。 */
 class DecisionLogs private constructor(context: Context) {
-  private val store = DecisionLogStore(context.noBackupFilesDir.resolve("decisions"))
+  private val store = DecisionLogStore(
+    directory = context.noBackupFilesDir.resolve("decisions"),
+    appVersion = readSystemInfo(context).appVersion,
+  )
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   // 无界队列：记录在调用时已带事件时间，排队只影响落盘时刻，不能因队列满而静默丢弃。
@@ -56,6 +61,11 @@ class DecisionLogs private constructor(context: Context) {
   fun record(record: DecisionRecord) {
     val atMs = System.currentTimeMillis()
     queue.trySend { prepend(store.append(record, atMs)) }
+  }
+
+  fun recordRecovery(record: BackendRecoveryRecord) {
+    val atMs = System.currentTimeMillis()
+    queue.trySend { prepend(store.appendRecovery(record, atMs)) }
   }
 
   fun log(level: LogLevel, tag: String, target: String? = "system", message: String) {

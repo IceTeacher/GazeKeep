@@ -28,6 +28,7 @@ data class AttentionCaptureResult(
   val elapsedMs: Long,
   val outcome: CaptureOutcome,
   val timings: CaptureTimings = CaptureTimings(),
+  val retriedFastFallback: Boolean = false,
 )
 
 class AttentionCaptureSession(
@@ -56,6 +57,7 @@ class AttentionCaptureSession(
     val finished = clock()
     val state = voter.finish()
     val attention = (state as? VoteState.Decided)?.attention ?: Attention.Unknown
+    val retriedFastFallback = plan.fastFirstFrame && voter.frames.firstOrNull() is FrameVerdict.NotLooking
     return AttentionCaptureResult(
       attention = attention,
       frames = voter.frames,
@@ -66,6 +68,7 @@ class AttentionCaptureSession(
         classifyMs = classifyMs.toList(),
         tailMs = lastClassifiedAt?.let { finished - it },
       ),
+      retriedFastFallback = retriedFastFallback,
     )
   }
 }

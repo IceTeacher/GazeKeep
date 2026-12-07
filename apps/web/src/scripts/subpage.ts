@@ -1,3 +1,4 @@
+import { initCompatibilityFilter } from "./compatibility-filter.ts";
 import { initLocaleSwitch, type SitePage } from "./locale-switch.ts";
 import { initSiteChrome } from "./site-chrome.ts";
 import { initThemeSwitch } from "./theme-switch.ts";
@@ -15,12 +16,15 @@ export function initSubpage(page: SitePage = "changelog") {
   }
   const themeSwitch = initThemeSwitch({ onChange: () => {} });
   disposers.push(themeSwitch.dispose);
+  const compatFilter = page === "compatibility" ? initCompatibilityFilter() : null;
+  if (compatFilter) disposers.push(compatFilter.dispose);
   disposers.push(initSiteChrome(listen));
   disposers.push(
     initLocaleSwitch({
       page,
       onApplied(next) {
         themeSwitch.updateLabels(next.theme);
+        compatFilter?.sync();
       },
     }),
   );

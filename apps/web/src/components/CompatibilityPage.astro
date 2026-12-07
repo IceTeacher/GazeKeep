@@ -1,0 +1,336 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SiteHeader from "./site/SiteHeader.astro";
+import SiteFooter from "./site/SiteFooter.astro";
+import {
+  BACKEND_COMPATIBILITY,
+  COMPATIBILITY_DEVICES,
+  COMPATIBILITY_STATUS_META,
+  KNOWN_LIMITATIONS,
+  ROM_BACKGROUND_GUIDES,
+  pickText,
+  statusMeta,
+  type CompatibilityStatus,
+} from "../data/compatibility";
+import type { SiteContent } from "../data/schema";
+import { site } from "../data/site.config";
+import ArrowLeft from "@lucide/astro/icons/arrow-left";
+import ArrowUpRight from "@lucide/astro/icons/arrow-up-right";
+
+interface Props {
+  content: SiteContent;
+}
+const { content: c } = Astro.props;
+
+const statusSymbol = (status: CompatibilityStatus): string => {
+  switch (status) {
+    case "verified":
+      return "✓";
+    case "partial":
+      return "◐";
+    case "theoretical":
+      return "○";
+    case "known-limitation":
+      return "!";
+    case "unsupported":
+      return "×";
+  }
+};
+---
+
+<BaseLayout content={c} page="compatibility">
+  <a class="skip-link" href="#main">
+    {c.ui.skip}
+  </a>
+  <SiteHeader content={c} current="compatibility" />
+  <main id="main" class="compat-page shell">
+    <header class="compat-hero">
+      <a class="compat-back text-link" href={`/${c.locale}/`} data-home-link>
+        <ArrowLeft size={16} stroke-width={1.6} aria-hidden="true" />
+        <span>{c.compatibility.backHome}</span>
+      </a>
+      <div class="compat-hero-row">
+        <div>
+          <span class="section-kicker">{c.compatibility.kicker}</span>
+          <h1>{c.compatibility.heading}</h1>
+          <p class="compat-intro">{c.compatibility.intro}</p>
+        </div>
+        <a class="button small" href={site.feedback} target="_blank" rel="noopener noreferrer" data-compat-feedback>
+          <span>{c.compatibility.feedbackCta}</span>
+          <ArrowUpRight size={14} stroke-width={2} aria-hidden="true" />
+        </a>
+      </div>
+    </header>
+
+    <section class="compat-section" aria-labelledby="compat-legend-title">
+      <div class="compat-section-head">
+        <h2 id="compat-legend-title">{c.compatibility.legendTitle}</h2>
+      </div>
+      <div class="compat-legend-grid">
+        {COMPATIBILITY_STATUS_META.map((meta) => (
+          <article class="compat-legend-card" data-compat-legend={meta.id}>
+            <div>
+              <span class="compat-status-badge" data-compat-status={meta.id}>
+                <span aria-hidden="true">{statusSymbol(meta.id)}</span>
+                <span>{pickText(meta.label, c.locale)}</span>
+              </span>
+            </div>
+            <p>{pickText(meta.description, c.locale)}</p>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <section class="compat-section" aria-labelledby="compat-devices-title">
+      <div class="compat-section-head">
+        <h2 id="compat-devices-title">{c.compatibility.devicesTitle}</h2>
+        <p>{c.compatibility.devicesSubtitle}</p>
+      </div>
+
+      <div class="compat-filters">
+        <div
+          class="compat-filter-row"
+          data-compat-filter-group="status"
+          role="group"
+          aria-labelledby="compat-status-filter-label"
+        >
+          <span id="compat-status-filter-label" class="compat-filter-label">
+            {c.compatibility.filterStatusLabel}
+          </span>
+          <div class="compat-filter-pills">
+            <button
+              type="button"
+              class="compat-filter-pill"
+              data-compat-filter="status"
+              data-compat-value="all"
+              aria-pressed="true"
+            >
+              {c.compatibility.filterAll}
+            </button>
+            {COMPATIBILITY_STATUS_META.map((meta) => (
+              <button
+                type="button"
+                class="compat-filter-pill"
+                data-compat-filter="status"
+                data-compat-value={meta.id}
+                aria-pressed="false"
+              >
+                {pickText(meta.label, c.locale)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div
+          class="compat-filter-row"
+          data-compat-filter-group="backend"
+          role="group"
+          aria-labelledby="compat-backend-filter-label"
+        >
+          <span id="compat-backend-filter-label" class="compat-filter-label">
+            {c.compatibility.filterBackendLabel}
+          </span>
+          <div class="compat-filter-pills">
+            <button
+              type="button"
+              class="compat-filter-pill"
+              data-compat-filter="backend"
+              data-compat-value="all"
+              aria-pressed="true"
+            >
+              {c.compatibility.filterAll}
+            </button>
+            <button
+              type="button"
+              class="compat-filter-pill"
+              data-compat-filter="backend"
+              data-compat-value="lsposed"
+              aria-pressed="false"
+            >
+              LSPosed
+            </button>
+            <button
+              type="button"
+              class="compat-filter-pill"
+              data-compat-filter="backend"
+              data-compat-value="shizuku"
+              aria-pressed="false"
+            >
+              Shizuku
+            </button>
+            <button
+              type="button"
+              class="compat-filter-pill"
+              data-compat-filter="backend"
+              data-compat-value="accessibility"
+              aria-pressed="false"
+            >
+              {c.locale === "zh" ? "无障碍 (Accessibility)" : "Accessibility"}
+            </button>
+          </div>
+        </div>
+
+        <div
+          class="compat-count"
+          data-compat-count
+          data-template={c.compatibility.visibleCountTemplate}
+          aria-live="polite"
+        >
+          {c.compatibility.visibleCountTemplate
+            .replace("{n}", String(COMPATIBILITY_DEVICES.length))
+            .replace("{total}", String(COMPATIBILITY_DEVICES.length))}
+        </div>
+      </div>
+
+      <div class="compat-devices" role="list">
+        {COMPATIBILITY_DEVICES.map((item) => {
+          const meta = statusMeta(item.status);
+          return (
+            <article
+              id={item.id}
+              class="compat-card"
+              role="listitem"
+              data-compat-device={item.id}
+              data-status={item.status}
+              data-backends={item.backend}
+            >
+              <div class="compat-device-top">
+                <h3>{item.deviceModel}</h3>
+                <span class="compat-status-badge" data-compat-status={item.status}>
+                  <span aria-hidden="true">{statusSymbol(item.status)}</span>
+                  <span>{pickText(meta.label, c.locale)}</span>
+                </span>
+              </div>
+              <p>{pickText(item.summary, c.locale)}</p>
+              {item.notes && <p class="compat-note">{pickText(item.notes, c.locale)}</p>}
+              <dl class="compat-meta-grid">
+                <div class="compat-meta-item">
+                  <dt>{c.compatibility.tableHeaders.rom}</dt>
+                  <dd>{item.rom}</dd>
+                </div>
+                <div class="compat-meta-item">
+                  <dt>{c.compatibility.tableHeaders.android}</dt>
+                  <dd>{item.androidVersion}</dd>
+                </div>
+                <div class="compat-meta-item">
+                  <dt>{c.compatibility.tableHeaders.version}</dt>
+                  <dd>{item.gazeKeepVersion}</dd>
+                </div>
+                <div class="compat-meta-item">
+                  <dt>{c.compatibility.tableHeaders.backend}</dt>
+                  <dd>{item.backend}</dd>
+                </div>
+                <div class="compat-meta-item">
+                  <dt>{c.compatibility.tableHeaders.testedAt}</dt>
+                  <dd>{item.testedAt}</dd>
+                </div>
+              </dl>
+            </article>
+          );
+        })}
+      </div>
+
+      <p class="compat-empty" data-compat-empty hidden>
+        {c.compatibility.emptyFilterResult}
+      </p>
+    </section>
+
+    <section class="compat-section" aria-labelledby="compat-backends-title">
+      <div class="compat-section-head">
+        <h2 id="compat-backends-title">{c.compatibility.backendsTitle}</h2>
+        <p>{c.compatibility.backendsSubtitle}</p>
+      </div>
+      <div class="compat-grid-3">
+        {BACKEND_COMPATIBILITY.map((backend) => (
+          <article class="compat-card" data-compat-backend={backend.id}>
+            <h3>{pickText(backend.name, c.locale)}</h3>
+            <dl class="compat-dl">
+              <div>
+                <dt>{c.compatibility.backendLabels.tier}</dt>
+                <dd>{pickText(backend.tier, c.locale)}</dd>
+              </div>
+              <div>
+                <dt>{c.compatibility.backendLabels.requirements}</dt>
+                <dd>{pickText(backend.requirements, c.locale)}</dd>
+              </div>
+              <div>
+                <dt>{c.compatibility.backendLabels.strengths}</dt>
+                <dd>{pickText(backend.strengths, c.locale)}</dd>
+              </div>
+              <div>
+                <dt>{c.compatibility.backendLabels.limitations}</dt>
+                <dd>{pickText(backend.limitations, c.locale)}</dd>
+              </div>
+            </dl>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <section class="compat-section" aria-labelledby="compat-rom-guides-title">
+      <div class="compat-section-head">
+        <h2 id="compat-rom-guides-title">{c.compatibility.romGuidesTitle}</h2>
+        <p>{c.compatibility.romGuidesSubtitle}</p>
+      </div>
+      <div class="compat-grid-2">
+        {ROM_BACKGROUND_GUIDES.map((guide) => {
+          const meta = statusMeta(guide.status);
+          return (
+            <article class="compat-card" data-compat-guide={guide.id}>
+              <div class="compat-device-top">
+                <h3>{pickText(guide.family, c.locale)}</h3>
+                <span class="compat-status-badge" data-compat-status={guide.status}>
+                  <span aria-hidden="true">{statusSymbol(guide.status)}</span>
+                  <span>{pickText(meta.label, c.locale)}</span>
+                </span>
+              </div>
+              <p class="compat-note">{pickText(guide.navigationMode, c.locale)}</p>
+              <p>{pickText(guide.steps, c.locale)}</p>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+
+    <section class="compat-section" aria-labelledby="compat-limitations-title">
+      <div class="compat-section-head">
+        <h2 id="compat-limitations-title">{c.compatibility.limitationsTitle}</h2>
+        <p>{c.compatibility.limitationsSubtitle}</p>
+      </div>
+      <div class="compat-grid-2 compat-limitations">
+        {KNOWN_LIMITATIONS.map((limit) => {
+          const meta = statusMeta(limit.status);
+          return (
+            <article class="compat-card" data-compat-limitation={limit.id}>
+              <div class="compat-device-top">
+                <h3>{pickText(limit.title, c.locale)}</h3>
+                <span class="compat-status-badge" data-compat-status={limit.status}>
+                  <span aria-hidden="true">{statusSymbol(limit.status)}</span>
+                  <span>{pickText(meta.label, c.locale)}</span>
+                </span>
+              </div>
+              <p>{pickText(limit.detail, c.locale)}</p>
+              <p class="compat-note">
+                <strong>{c.compatibility.limitationWorkaroundLabel}: </strong>
+                {pickText(limit.workaround, c.locale)}
+              </p>
+            </article>
+          );
+        })}
+      </div>
+
+      <aside class="compat-feedback-box">
+        <p>{c.compatibility.feedbackNote}</p>
+        <a class="button small" href={site.feedback} target="_blank" rel="noopener noreferrer">
+          <span>{c.compatibility.feedbackCta}</span>
+          <ArrowUpRight size={14} stroke-width={2} aria-hidden="true" />
+        </a>
+      </aside>
+    </section>
+  </main>
+  <SiteFooter content={c} current="compatibility" />
+  <script>
+    import { initSubpage } from "../scripts/subpage";
+    initSubpage("compatibility");
+  </script>
+</BaseLayout>

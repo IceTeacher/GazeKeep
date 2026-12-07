@@ -99,7 +99,16 @@ class DefaultEngineEffectRunner(
                 "faceDown=${input.faceDown != null}",
             )
           }
-          emit(EngineEvent.GateResult(decision, input.foregroundPackage, effect.deadline, input.isCharging))
+          emit(
+            EngineEvent.GateResult(
+              result = decision,
+              foregroundPackage = input.foregroundPackage,
+              deadline = effect.deadline,
+              isCharging = input.isCharging,
+              batteryPercent = input.batteryPercent,
+              powerSaveMode = input.powerSaveMode,
+            ),
+          )
         }
       }
 
@@ -130,13 +139,32 @@ class DefaultEngineEffectRunner(
                   "classify=${timings.classifyMs} tail=${timings.tailMs}",
               )
             }
+            val cameraOpenMs = result.timings.firstFrameMs
+            val inferenceMs = result.timings.classifyMs.takeIf { it.isNotEmpty() }?.sum()
             when (outcome) {
               is CaptureOutcome.Completed -> {
-                emit(EngineEvent.CaptureFinished(result.attention, result.frames, result.elapsedMs, token))
+                emit(
+                  EngineEvent.CaptureFinished(
+                    attention = result.attention,
+                    frames = result.frames,
+                    latencyMs = result.elapsedMs,
+                    token = token,
+                    cameraOpenMs = cameraOpenMs,
+                    inferenceMs = inferenceMs,
+                    fastFallback = result.retriedFastFallback,
+                  ),
+                )
               }
 
               is CaptureOutcome.Aborted -> emit(
-                EngineEvent.CaptureAborted(outcome.reason, token, result.elapsedMs),
+                EngineEvent.CaptureAborted(
+                  reason = outcome.reason,
+                  token = token,
+                  latencyMs = result.elapsedMs,
+                  cameraOpenMs = cameraOpenMs,
+                  inferenceMs = inferenceMs,
+                  fastFallback = result.retriedFastFallback,
+                ),
               )
             }
           }

@@ -15,6 +15,7 @@ declare module "vitest" {
   export interface ProvidedContext {
     pages: Record<"zh" | "en", RenderedPage>;
     changelogPages: Record<"zh" | "en", RenderedPage>;
+    compatibilityPages: Record<"zh" | "en", RenderedPage>;
   }
 }
 
@@ -95,6 +96,10 @@ export default async function setup(project: TestProject) {
     project.provide("changelogPages", {
       zh: await render("zh", "changelog/"),
       en: await render("en", "changelog/"),
+    });
+    project.provide("compatibilityPages", {
+      zh: await render("zh", "compatibility/"),
+      en: await render("en", "compatibility/"),
     });
   } finally {
     // 结束整个进程组，避免开发服务的子进程残留。

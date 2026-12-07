@@ -13,6 +13,9 @@ import cn.rainafter.app.gazekeep.backend.a11y.GazeA11yService
 import cn.rainafter.app.gazekeep.backend.lsposed.LsposedKeepAwakeBackend
 import cn.rainafter.app.gazekeep.backend.shizuku.client.ShizukuKeepAwakeBackend
 import cn.rainafter.app.gazekeep.backend.shizuku.oracle.PowerDumpOracle
+import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryOutcome
+import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryRecord
+import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState
 import cn.rainafter.app.gazekeep.core.backend.KeepAwakeBackend
 import cn.rainafter.app.gazekeep.core.backend.TimeoutOracle
 import cn.rainafter.app.gazekeep.core.engine.Alert
@@ -21,7 +24,6 @@ import cn.rainafter.app.gazekeep.core.engine.EngineContext
 import cn.rainafter.app.gazekeep.core.engine.EngineEvent
 import cn.rainafter.app.gazekeep.core.engine.EngineSnapshot
 import cn.rainafter.app.gazekeep.core.engine.EngineState
-import cn.rainafter.app.gazekeep.core.engine.toLastOutcome
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.GazeConfig
 import cn.rainafter.app.gazekeep.engine.camera.CameraXFrameSource
@@ -35,6 +37,7 @@ import cn.rainafter.app.gazekeep.engine.runtime.DefaultEngineEffectRunner
 import cn.rainafter.app.gazekeep.engine.runtime.GazeEngine
 import cn.rainafter.app.gazekeep.engine.runtime.HandlerWakeScheduler
 import cn.rainafter.app.gazekeep.engine.runtime.logName
+import cn.rainafter.app.gazekeep.notification.DecisionLogs
 import cn.rainafter.app.gazekeep.notification.GazeNotifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -43,6 +46,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.PrintWriter
+import java.util.concurrent.ConcurrentHashMap
 
 /** 服务会话拥有后端、oracle、订阅与采集硬件；关闭后不再向引擎投递事件。 */
 class BackendSession(
@@ -70,8 +74,13 @@ class BackendSession(
   private var frameSource: CameraXFrameSource? = null
   private var classifier: MlKitFrameClassifier? = null
   private var gateProbe: AndroidGateProbe? = null
+  private val lastRecoveryByBackend = ConcurrentHashMap<BackendId, BackendRecoveryState>()
+  private val lastTriggerByBackend = ConcurrentHashMap<BackendId, String>()
+  private val lastDelayByBackend = ConcurrentHashMap<BackendId, Long>()
+
   fun start() {
     RuntimeStatusStore.intentionalStop = false
+    val sessionStartedUptime = SystemClock.uptimeMillis()
     val permission = context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     val gateProbe = AndroidGateProbe(
       context,
@@ -121,7 +130,7 @@ class BackendSession(
       },
       onRecord = { record ->
         recordDecision(record)
-        RuntimeStatusStore.recordOutcome(record.toLastOutcome(), record.attention)
+        RuntimeStatusStore.recordDecisionRecord(record)
       },
       onNotify = notifier::notifyAlert,
       onClearAlert = notifier::cancelAlert,
@@ -141,7 +150,11 @@ class BackendSession(
     registerScreenReceiver()
     scope.launch {
       engine?.snapshot?.collectLatest { snapshot ->
-        RuntimeStatusStore.updateRunning(running = true, backend = snapshot.backend)
+        RuntimeStatusStore.updateRunning(
+          running = true,
+          backend = snapshot.backend,
+          startedAtUptime = sessionStartedUptime,
+        )
         if (config.debugLogEnabled) {
           val stateName = logName(snapshot.state)
           val target = snapshot.context.foregroundPackage ?: snapshot.backend?.name ?: "system"
@@ -149,7 +162,7 @@ class BackendSession(
             TAG,
             "state=$stateName backend=${snapshot.backend}",
           )
-          cn.rainafter.app.gazekeep.notification.DecisionLogs.get(context).log(
+          DecisionLogs.get(context).log(
             level = cn.rainafter.app.gazekeep.ui.contract.LogLevel.Debug,
             tag = TAG,
             target = target,
@@ -173,17 +186,79 @@ class BackendSession(
       currentAccessibility = { GazeA11yService.current?.backend },
       accessibilityAvailability = GazeA11yService.availableBackend,
       onShizukuReadiness = RuntimeStatusStore::updateShizukuReadiness,
+      onBackendReadiness = RuntimeStatusStore::updateBackendReadiness,
+      onRecoveryState = { id, state -> handleRecoveryState(id, state) },
       onRetainSameBackend = { retained ->
         syncIndicator(retained, config)
       },
       onBackendChanged = { previous, target ->
         applyBackendChange(previous, target, config)
       },
-    ).also { it.start() }
+    ).also { orch ->
+      orch.start()
+      RuntimeStatusStore.registerRecoveryRetry { orch.retryRateLimited() }
+      RuntimeStatusStore.registerBackendSync { orch.syncBackendReadiness() }
+    }
+  }
+
+  private fun handleRecoveryState(id: BackendId, state: BackendRecoveryState) {
+    val previous = lastRecoveryByBackend.put(id, state)
+    if (previous == state) return
+    val nowUptime = SystemClock.uptimeMillis()
+    val record = when (state) {
+      is BackendRecoveryState.Reconnecting -> {
+        lastTriggerByBackend[id] = state.reason
+        lastDelayByBackend[id] = state.nextDelayMs
+        null
+      }
+
+      is BackendRecoveryState.Recovered -> BackendRecoveryRecord(
+        backend = id,
+        atUptime = state.atUptime,
+        triggerReason = lastTriggerByBackend.remove(id) ?: "recovered",
+        attempts = state.attempts,
+        lastDelayMs = lastDelayByBackend.remove(id),
+        outcome = BackendRecoveryOutcome.Recovered,
+      )
+
+      is BackendRecoveryState.RateLimited -> BackendRecoveryRecord(
+        backend = id,
+        atUptime = nowUptime,
+        triggerReason = state.reason,
+        attempts = state.failedAttempts,
+        lastDelayMs = lastDelayByBackend.remove(id),
+        outcome = BackendRecoveryOutcome.RateLimited,
+      )
+
+      is BackendRecoveryState.Unrecoverable -> BackendRecoveryRecord(
+        backend = id,
+        atUptime = nowUptime,
+        triggerReason = state.cause,
+        attempts = 0,
+        lastDelayMs = null,
+        outcome = BackendRecoveryOutcome.Unrecoverable,
+      )
+
+      BackendRecoveryState.Idle -> null
+    }
+    RuntimeStatusStore.updateRecoveryState(id, state, record)
+    if (record != null) {
+      DecisionLogs.get(context).recordRecovery(record)
+    }
+    if (state is BackendRecoveryState.Recovered) {
+      notifier.cancelAlert(Alert.BackendFailed)
+      notifier.cancelAlert(Alert.BackendUnavailable)
+    } else {
+      val currentActive = backend?.id ?: orchestrator?.activeBackendId
+      SessionBackendOrchestrator
+        .shouldAlertOnRecoveryFailure(config.backendLock, id, state, currentActive)
+        ?.let(notifier::notifyAlert)
+    }
   }
 
   fun dump(writer: PrintWriter) {
     val snapshot = engine?.snapshot?.value
+    val runtime = RuntimeStatusStore.status.value
     writer.println("configSource=DataStore")
     writer.println("enabled=${snapshot?.config?.enabled}")
     writer.println("leadMillis=${snapshot?.config?.leadMillis}")
@@ -199,6 +274,11 @@ class BackendSession(
     writer.println("backend=${snapshot?.backend}")
     writer.println("state=${snapshot?.state?.let(::logName)}")
     writer.println("backendReadiness=${backend?.readiness?.value?.let(::logName)}")
+    writer.println("serviceStartedAtUptime=${runtime.serviceStartedAtUptime}")
+    writer.println("unexpectedStopDetected=${runtime.unexpectedStopDetected}")
+    writer.println(
+      "recoveryStates=${runtime.recoveryStates.entries.joinToString(",") { "${it.key}=${logName(it.value)}" }}",
+    )
     when (val state = snapshot?.state) {
       is EngineState.Armed -> {
         writer.println("wakeAt=${state.wakeAt}")
@@ -333,8 +413,11 @@ class BackendSession(
     classifier = null
     frameSource?.close()
     frameSource = null
+    RuntimeStatusStore.registerRecoveryRetry(null)
+    RuntimeStatusStore.registerBackendSync(null)
     if (config.enabled && !RuntimeStatusStore.intentionalStop) {
       notifier.notifyAlert(Alert.BackendUnavailable)
+      RuntimeStatusStore.markUnexpectedStop()
     }
     lsposed?.detachImmediately()
     GazeA11yService.current?.backend?.detachImmediately()

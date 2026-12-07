@@ -15,7 +15,7 @@ GazeKeep 官网采用纯静态双语构建（`/zh/`、`/en/`），将产品工�
 ### KMP 自适应挂载与包体裁剪
 
 - **网络感知错峰挂载**：`orchestrator.ts` 在高速或未知网络下于首帧机身绘出后经 `requestIdleCallback`（上限 700ms，或交互提前触发）挂载 KMP iframe；检测到 `Save-Data` 或 `2g`/`3g` 慢网且位于首屏顶部时，延迟至用户点击内屏、向下滚动（`scrollY > 24`）或点击演示卡片时按需挂载。
-- **编译器级死代码消除（DCE）**：`shared` 的 `ShowcaseNavHost` 仅链接官网可达的 5 个页面（`Home` / `Backend` / `Apps` / `Settings` / `Privacy`），裁除 `SelfTest`、`Logs`、`About`、`Notices` 与正则依赖；关闭 Compose `includeSourceInformation` 与 `includeTraceMarkers`；`scripts/build.ts` 进一步过滤未引用的重复 `skiko.wasm`、source map 与无用图标，并为入口生成内容指纹 `shared.<hash>.js`。
+- **编译器级死代码消除（DCE）**：`shared` 的 `ShowcaseNavHost` 仅链接官网可达的 5 个页面（`Home` / `Backend` / `Apps` / `Settings` / `Privacy`），裁除 `SelfTest`、`Logs`、`Diagnostics`、`About`、`Notices` 与正则依赖；关闭 Compose `includeSourceInformation` 与 `includeTraceMarkers`；`scripts/build.ts` 进一步过滤未引用的重复 `skiko.wasm`、source map 与无用图标，并为入口生成内容指纹 `shared.<hash>.js`。
 - **Webpack 公共路径锁定**：`shared/webpack.config.d/public-path.js` 强制 `publicPath = "./"`，防止 module 脚本因 `currentScript` 为空而误取页尾第三方注入脚本的外部域名加载 `.wasm`。
 
 ## 连续滚动叙事与内屏交互桥接
@@ -23,7 +23,7 @@ GazeKeep 官网采用纯静态双语构建（`/zh/`、`/en/`），将产品工�
 ### 滚动吸附与姿态状态机
 
 - **原生滚动驱动**：不劫持滚轮或触摸，`story-scroll.ts` 与 `story-motion.ts` 以页面滚动进度为唯一时钟，正反方向共享同一插值映射，驱动手机三轴姿态、单色 SVG 持机手部（前景四指/掌根分区避让主要状态卡片）、区段文案透明度与内屏演示阶段。
-- **分层 Scroll Snap**：桌面非紧凑布局在首屏、工作流标题、三幕叙事、运行方式、专注范围与设置区使用强制停靠（`scroll-snap-stop: always`），隐私区至页脚包裹在同一高于视口的吸附容器内实现自由连续滚动；移动端非紧凑布局仅对三幕叙事中的三个零高标记逐幕强制吸附；紧凑布局、减少动态与 `/[lang]/changelog/` 子页关闭吸附。
+- **分层 Scroll Snap**：桌面非紧凑布局在首屏、工作流标题、三幕叙事、运行方式、专注范围与设置区使用强制停靠（`scroll-snap-stop: always`），隐私区至页脚包裹在同一高于视口的吸附容器内实现自由连续滚动；移动端非紧凑布局仅对三幕叙事中的三个零高标记逐幕强制吸附；紧凑布局、减少动态与 `/[lang]/changelog/` 与 `/[lang]/compatibility/` 子页关闭吸附。
 
 ### 逆单应指针转发与自动演示脚本
 

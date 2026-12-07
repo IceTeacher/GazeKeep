@@ -59,29 +59,50 @@ class LaunchableAppsRepository internal constructor(
   private var apps: List<AppEntry>? = null
   private var appsJob: Job? = null
   private var iconPreloadJob: Job? = null
+  private var loadedOrLoading = false
+
   suspend fun load() {
+    loadedOrLoading = true
     if (apps == null) {
       val existing = appsJob
       if (existing?.isActive == true) {
         existing.join()
       } else {
-        val job = scope.launch {
-          onStateChanged(AppListLoadState.Loading, emptyList())
-          try {
-            val result = query()
-            apps = result
-            onStateChanged(AppListLoadState.Loaded, result)
-          } catch (error: CancellationException) {
-            throw error
-          } catch (_: Exception) {
-            onStateChanged(AppListLoadState.Failed, emptyList())
-          }
-        }
-        appsJob = job
-        job.join()
+        startLoadJob().join()
       }
     }
     apps?.let(::startPreloadIcons)
+  }
+
+  /** 应用安装、卸载或替换后失效缓存；若本页已加载过则立即重载。 */
+  fun invalidateAndReloadIfLoaded() {
+    apps = null
+    appsJob?.cancel()
+    appsJob = null
+    iconPreloadJob?.cancel()
+    iconPreloadJob = null
+    if (!loadedOrLoading) return
+    val job = startLoadJob()
+    job.invokeOnCompletion { error ->
+      if (error == null) apps?.let(::startPreloadIcons)
+    }
+  }
+
+  private fun startLoadJob(): Job {
+    val job = scope.launch {
+      onStateChanged(AppListLoadState.Loading, emptyList())
+      try {
+        val result = query()
+        apps = result
+        onStateChanged(AppListLoadState.Loaded, result)
+      } catch (error: CancellationException) {
+        throw error
+      } catch (_: Exception) {
+        onStateChanged(AppListLoadState.Failed, emptyList())
+      }
+    }
+    appsJob = job
+    return job
   }
 
   private fun startPreloadIcons(apps: List<AppEntry>) {
@@ -94,6 +115,7 @@ class LaunchableAppsRepository internal constructor(
   }
 
   override fun close() {
+    loadedOrLoading = false
     appsJob?.cancel()
     iconPreloadJob?.cancel()
   }
