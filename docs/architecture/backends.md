@@ -53,7 +53,8 @@ App 客户端位于 `backend:lsposed`，跨进程常量与 AIDL 位于 `bridge:p
    - 亮屏期间若因未注视、门控跳过或采集中止触发普通 `Release`，且写回原值后距按上次活动计算的熄屏点不足 `10 s`（不足以容纳下一轮提前量与采样），则推迟写回，交由后续息屏释放或 `detach` 完成。
    - **到达单次保亮上限的 `ForceRelease`、切换后端时的强制释放以及 `detach` 绝不推迟**，立即写回原值。每次写回改变系统熄屏点后，会话立即重读 `PowerDumpOracle` 刷新 `deadline`。
    - 若退路期间设备重启，`TimeoutRestoreBootReceiver` 在开机广播中检测到待恢复记录后仅单独连接 shell 写回原值，不启动检测服务或相机。
-4. **UserService 退避重连**：当 `ShellService` 子进程单独退出而 Shizuku 仍在线时，`UserServiceReconnector` 按 `1 / 2 / 5 / 10 / 30 s` 退避重绑，Shizuku 离线或 `detach` 时取消重绑。
+4. **受限退避重连与恢复策略（`BackendRecoveryPolicy`）**：当 `ShellService` 子进程单独退出而 Shizuku 仍在线时，`UserServiceReconnector` 按 `1 / 2 / 5 / 10 / 30 s` 退避重绑，最多连续 6 次后进入 `RateLimited` 停止后台自旋；当 `extendLocked` 遇到非 `SecurityException` 失败或 `handleConnected` 遇到残留超时恢复失败时清理并转入受限重连，在每次 `refresh()` 重连时先重试未完成的超时恢复。Shizuku 离线或 `detach` 时取消重绑；恢复成功前绝不触发 `userActivity`。
+5. **LSPosed 死亡监控与前台自愈**：`LsposedKeepAwakeBackend` 对系统桥接 Binder 注册 `IBinder.DeathRecipient` 并在分离/失效时对称 `unlinkToDeath`，区分不可自愈阻断（`Unrecoverable`：主桥接未就绪或鉴权拒绝，且 `extend` 拒绝保留现有 Binder 直至显式解绑）与可恢复失败（Binder 死亡或 `RESULT_UNAVAILABLE` 转受限退避）。`SessionBackendOrchestrator` 聚合各通道 `recoveryState`，`AndroidGazeKeepController.refresh()` 在服务异常停止或通道处于 `RateLimited` 时按 5 秒冷却窗口触发一次前台自愈重启或恢复重试。
 
 ### `PowerDumpOracle` 与 `NoChangeLights` 视频顺延
 
