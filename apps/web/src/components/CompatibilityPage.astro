@@ -88,8 +88,15 @@ const statusSymbol = (status: CompatibilityStatus): string => {
       </div>
 
       <div class="compat-filters">
-        <div class="compat-filter-row" data-compat-filter-group="status">
-          <span class="compat-filter-label">{c.compatibility.filterStatusLabel}</span>
+        <div
+          class="compat-filter-row"
+          data-compat-filter-group="status"
+          role="group"
+          aria-labelledby="compat-status-filter-label"
+        >
+          <span id="compat-status-filter-label" class="compat-filter-label">
+            {c.compatibility.filterStatusLabel}
+          </span>
           <div class="compat-filter-pills">
             <button
               type="button"
@@ -114,8 +121,15 @@ const statusSymbol = (status: CompatibilityStatus): string => {
           </div>
         </div>
 
-        <div class="compat-filter-row" data-compat-filter-group="backend">
-          <span class="compat-filter-label">{c.compatibility.filterBackendLabel}</span>
+        <div
+          class="compat-filter-row"
+          data-compat-filter-group="backend"
+          role="group"
+          aria-labelledby="compat-backend-filter-label"
+        >
+          <span id="compat-backend-filter-label" class="compat-filter-label">
+            {c.compatibility.filterBackendLabel}
+          </span>
           <div class="compat-filter-pills">
             <button
               type="button"
