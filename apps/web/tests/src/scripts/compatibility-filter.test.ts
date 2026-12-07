@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { formatVisibleCount, matchesCompatibilityFilter } from "../../../src/scripts/compatibility-filter.ts";
 
-test("兼容性筛选按状态与通道组合精确匹配", () => {
+test("兼容性筛选按状态与后端组合精确匹配", () => {
   expect(matchesCompatibilityFilter("verified", "LSPosed / Shizuku / Accessibility", "all", "all")).toBe(true);
   expect(matchesCompatibilityFilter("verified", "LSPosed / Shizuku / Accessibility", "verified", "shizuku")).toBe(true);
   expect(matchesCompatibilityFilter("theoretical", "Shizuku / Accessibility", "theoretical", "lsposed")).toBe(false);

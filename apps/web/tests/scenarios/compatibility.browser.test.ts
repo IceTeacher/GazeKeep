@@ -47,7 +47,7 @@ test("兼容性页面完整渲染五级状态、实测/理论区分与外链，�
   expect(feedback.href).toBe("https://github.com/IceTeacher/GazeKeep/issues/24");
 });
 
-test("状态与通道筛选联动、空结果提示及中英实时切换保持交互", async () => {
+test("状态与后端筛选联动、空结果提示及中英实时切换保持交互", async () => {
   await page.viewport(1440, 900);
   compatPage = await mountCompatibility("zh", { theme: "light" });
   await nextFrame();
@@ -89,7 +89,7 @@ test("状态与通道筛选联动、空结果提示及中英实时切换保持�
   expect(location.pathname).toBe("/en/compatibility/");
   expect(document.querySelector(".compat-hero h1")!.textContent).toBe("Compatibility Matrix");
 
-  // 切语言后仍保留筛选状态，再切换状态/通道筛选仍可正常工作。
+  // 切语言后仍保留筛选状态，再切换状态/后端筛选仍可正常工作。
   const allButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-compat-value="all"]')];
   for (const btn of allButtons) btn.click();
   await nextFrame();

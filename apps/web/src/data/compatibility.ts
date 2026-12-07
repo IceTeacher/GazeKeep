@@ -72,7 +72,7 @@ export const COMPATIBILITY_STATUS_META: readonly CompatibilityStatusMeta[] = [
     id: "theoretical",
     label: { zh: "理论支持", en: "Theoretical" },
     description: {
-      zh: "满足 Android 8.0+ 与公开 API 前提，但尚未取得对应真机实测记录，欢迎附带机型、ROM 与通道信息提交反馈。",
+      zh: "满足 Android 8.0+ 与公开 API 前提，但尚未取得对应真机实测记录，欢迎附带机型、ROM 与后端信息提交反馈。",
       en: "Meets Android 8.0+ and public API prerequisites, awaiting physical-device verification reports.",
     },
   },
