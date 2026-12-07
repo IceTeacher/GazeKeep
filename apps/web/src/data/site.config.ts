@@ -5,6 +5,7 @@ export const site = {
   repository: "https://github.com/IceTeacher/GazeKeep",
   releases: "https://github.com/IceTeacher/GazeKeep/releases",
   download: "https://github.com/IceTeacher/GazeKeep/releases/latest",
+  feedback: "https://github.com/IceTeacher/GazeKeep/issues/24",
   docs: "https://github.com/IceTeacher/GazeKeep/blob/main/docs/product.md",
   license: "https://github.com/IceTeacher/GazeKeep/blob/main/LICENSE",
   /** 无脚本时浏览器界面色，与 tokens.css 的 --bg 一致；脚本运行后按实际主题读取 --bg 更新。 */

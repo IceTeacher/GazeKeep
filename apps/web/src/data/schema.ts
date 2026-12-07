@@ -83,6 +83,48 @@ export interface SiteContent {
     setupTitle: string;
     emptyNotice: string;
   };
+  compatibility: {
+    nav: string;
+    title: string;
+    description: string;
+    kicker: string;
+    heading: string;
+    intro: string;
+    backHome: string;
+    feedbackCta: string;
+    feedbackNote: string;
+    legendTitle: string;
+    devicesTitle: string;
+    devicesSubtitle: string;
+    filterStatusLabel: string;
+    filterBackendLabel: string;
+    filterAll: string;
+    emptyFilterResult: string;
+    visibleCountTemplate: string;
+    tableHeaders: {
+      device: string;
+      rom: string;
+      android: string;
+      version: string;
+      backend: string;
+      testedAt: string;
+      status: string;
+      notes: string;
+    };
+    backendsTitle: string;
+    backendsSubtitle: string;
+    backendLabels: {
+      tier: string;
+      requirements: string;
+      strengths: string;
+      limitations: string;
+    };
+    romGuidesTitle: string;
+    romGuidesSubtitle: string;
+    limitationsTitle: string;
+    limitationsSubtitle: string;
+    limitationWorkaroundLabel: string;
+  };
   demo: string;
   loading: string;
   error: string;

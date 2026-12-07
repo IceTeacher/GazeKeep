@@ -3,7 +3,7 @@ import { sections } from "../data/sections.ts";
 import { site } from "../data/site.config.ts";
 import { clickOrigin, runCircularReveal } from "./reveal-transition.ts";
 
-export type SitePage = "home" | "changelog";
+export type SitePage = "home" | "changelog" | "compatibility";
 
 export interface LocaleBundle {
   content: SiteContent;
@@ -15,7 +15,7 @@ export function alternateLocale(locale: Locale): Locale {
 }
 
 export function resolveLocalePath(locale: Locale, page: SitePage, hash = "") {
-  const base = page === "changelog" ? `/${locale}/changelog/` : `/${locale}/`;
+  const base = page === "home" ? `/${locale}/` : `/${locale}/${page}/`;
   return hash ? `${base}${hash}` : base;
 }
 
@@ -24,7 +24,7 @@ export function localeFromPath(pathname: string): Locale {
 }
 
 const bundleCache = new Map<Locale, Promise<LocaleBundle>>();
-const changelogCache = new Map<Locale, Promise<{ title: string; description: string; mainHtml: string }>>();
+const subpageCache = new Map<string, Promise<{ title: string; description: string; mainHtml: string }>>();
 
 export function loadLocaleBundle(locale: Locale): Promise<LocaleBundle> {
   let cached = bundleCache.get(locale);
@@ -38,25 +38,26 @@ export function loadLocaleBundle(locale: Locale): Promise<LocaleBundle> {
   return cached;
 }
 
-async function fetchChangelogPage(locale: Locale) {
-  let cached = changelogCache.get(locale);
+async function fetchSubpage(page: Exclude<SitePage, "home">, locale: Locale) {
+  const cacheKey = `${page}:${locale}`;
+  let cached = subpageCache.get(cacheKey);
   if (!cached) {
-    cached = fetch(`/${locale}/changelog/`)
+    cached = fetch(`/${locale}/${page}/`)
       .then((res) => {
-        if (!res.ok) throw new Error(`Failed to load ${locale} changelog: ${res.status}`);
+        if (!res.ok) throw new Error(`Failed to load ${locale} ${page}: ${res.status}`);
         return res.text();
       })
       .then((html) => {
         const doc = new DOMParser().parseFromString(html, "text/html");
         const main = doc.querySelector("main#main");
-        if (!main) throw new Error("Missing #main in changelog document");
+        if (!main) throw new Error(`Missing #main in ${page} document`);
         return {
           title: doc.title,
           description: doc.querySelector<HTMLMetaElement>('meta[name="description"]')?.content ?? "",
           mainHtml: main.innerHTML,
         };
       });
-    changelogCache.set(locale, cached);
+    subpageCache.set(cacheKey, cached);
   }
   return cached;
 }
@@ -82,13 +83,21 @@ export function applyHeadAndChrome(
   customMeta?: { title?: string; description?: string },
 ) {
   const other = alternateLocale(c.locale);
-  const subPath = page === "changelog" ? "changelog/" : "";
+  const subPath = page === "home" ? "" : `${page}/`;
   const pageUrl = new URL(`/${c.locale}/${subPath}`, site.url).href;
   const image = new URL(`/og/og-${c.locale}.png`, site.url).href;
   const ogLocale = c.locale === "zh" ? "zh_CN" : "en_US";
   const altOgLocale = other === "zh" ? "zh_CN" : "en_US";
-  const pageTitle = customMeta?.title || (page === "changelog" ? c.changelog.title : c.title);
-  const pageDescription = customMeta?.description || (page === "changelog" ? c.changelog.description : c.description);
+  const defaultTitle =
+    page === "changelog" ? c.changelog.title : page === "compatibility" ? c.compatibility.title : c.title;
+  const defaultDescription =
+    page === "changelog"
+      ? c.changelog.description
+      : page === "compatibility"
+        ? c.compatibility.description
+        : c.description;
+  const pageTitle = customMeta?.title || defaultTitle;
+  const pageDescription = customMeta?.description || defaultDescription;
 
   document.documentElement.lang = c.locale;
   document.title = pageTitle;
@@ -128,6 +137,13 @@ export function applyHeadAndChrome(
     const span = a.querySelector("span");
     if (span) span.textContent = c.changelog.nav;
     else a.textContent = c.changelog.nav;
+  });
+
+  document.querySelectorAll<HTMLAnchorElement>("[data-nav-compatibility]").forEach((a) => {
+    a.setAttribute("href", `/${c.locale}/compatibility/`);
+    const span = a.querySelector("span");
+    if (span) span.textContent = c.compatibility.nav;
+    else a.textContent = c.compatibility.nav;
   });
 
   document.querySelectorAll("[data-nav-download] span").forEach((span) => {
@@ -275,7 +291,7 @@ export function applyHomeLocale(c: SiteContent, privacyLines: readonly string[])
 function captureScrollAnchor() {
   const y = scrollY;
   if (y <= 4) return { restore: () => window.scrollTo({ top: 0, behavior: "instant" }) };
-  const candidates = [...document.querySelectorAll<HTMLElement>("main section, .changelog-card")];
+  const candidates = [...document.querySelectorAll<HTMLElement>("main section, .changelog-card, .compat-card")];
   let anchor: HTMLElement | undefined;
   for (let i = candidates.length - 1; i >= 0; i--) {
     const box = candidates[i].getBoundingClientRect();
@@ -305,7 +321,7 @@ export function initLocaleSwitch(options: {
 
   const preload = (locale: Locale) => {
     void loadLocaleBundle(locale).catch(() => {});
-    if (options.page === "changelog") void fetchChangelogPage(locale).catch(() => {});
+    if (options.page !== "home") void fetchSubpage(options.page, locale).catch(() => {});
   };
 
   const applyLocale = async (next: Locale, origin: { x: number; y: number }, pushHistory: boolean) => {
@@ -313,7 +329,7 @@ export function initLocaleSwitch(options: {
     switching = true;
     try {
       const bundle = await loadLocaleBundle(next);
-      const changelogData = options.page === "changelog" ? await fetchChangelogPage(next) : undefined;
+      const subpageData = options.page !== "home" ? await fetchSubpage(options.page, next) : undefined;
       await runCircularReveal({
         origin,
         animate: !reduce.matches,
@@ -321,12 +337,12 @@ export function initLocaleSwitch(options: {
         flag: "localeTransition",
         apply: () => {
           const anchor = captureScrollAnchor();
-          if (options.page === "changelog" && changelogData) {
+          if (options.page !== "home" && subpageData) {
             const main = document.querySelector("main#main");
-            if (main) main.innerHTML = changelogData.mainHtml;
+            if (main) main.innerHTML = subpageData.mainHtml;
             applyHeadAndChrome(bundle.content, options.page, {
-              title: changelogData.title,
-              description: changelogData.description,
+              title: subpageData.title,
+              description: subpageData.description,
             });
           } else {
             applyHomeLocale(bundle.content, bundle.privacy);

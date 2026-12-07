@@ -4,12 +4,17 @@ import { site } from "../data/site.config";
 import "../styles/global.css";
 interface Props {
   content: SiteContent;
-  page?: "home" | "changelog";
+  page?: "home" | "changelog" | "compatibility";
 }
 const { content: c, page = "home" } = Astro.props;
-const subPath = page === "changelog" ? "changelog/" : "";
-const pageTitle = page === "changelog" ? c.changelog.title : c.title;
-const pageDescription = page === "changelog" ? c.changelog.description : c.description;
+const subPath = page === "changelog" ? "changelog/" : page === "compatibility" ? "compatibility/" : "";
+const pageTitle = page === "changelog" ? c.changelog.title : page === "compatibility" ? c.compatibility.title : c.title;
+const pageDescription =
+  page === "changelog"
+    ? c.changelog.description
+    : page === "compatibility"
+      ? c.compatibility.description
+      : c.description;
 const pageUrl = new URL(`/${c.locale}/${subPath}`, site.url).href;
 const image = new URL(`/og/og-${c.locale}.png`, site.url).href;
 const ogLocale = { zh: "zh_CN", en: "en_US" } as const;

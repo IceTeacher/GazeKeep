@@ -8,13 +8,19 @@ import Menu from "@lucide/astro/icons/menu";
 import X from "@lucide/astro/icons/x";
 interface Props {
   content: SiteContent;
-  current?: "home" | "changelog";
+  current?: "home" | "changelog" | "compatibility";
 }
 const { content: c, current = "home" } = Astro.props;
 const other = c.locale === "zh" ? "en" : "zh";
 const sectionHref = (id: string) => (current === "home" ? `#${id}` : `/${c.locale}/#${id}`);
 const changelogHref = `/${c.locale}/changelog/`;
-const langHref = current === "changelog" ? `/${other}/changelog/` : `/${other}/`;
+const compatibilityHref = `/${c.locale}/compatibility/`;
+const langHref =
+  current === "changelog"
+    ? `/${other}/changelog/`
+    : current === "compatibility"
+      ? `/${other}/compatibility/`
+      : `/${other}/`;
 ---
 
 <header class="nav-wrap" data-page={current}>
@@ -31,6 +37,13 @@ const langHref = current === "changelog" ? `/${other}/changelog/` : `/${other}/`
       ))}
       <a href={changelogHref} data-nav-changelog aria-current={current === "changelog" ? "page" : undefined}>
         {c.changelog.nav}
+      </a>
+      <a
+        href={compatibilityHref}
+        data-nav-compatibility
+        aria-current={current === "compatibility" ? "page" : undefined}
+      >
+        {c.compatibility.nav}
       </a>
     </div>
     <div class="nav-actions">
@@ -66,6 +79,13 @@ const langHref = current === "changelog" ? `/${other}/changelog/` : `/${other}/`
         ))}
         <a href={changelogHref} data-nav-changelog aria-current={current === "changelog" ? "page" : undefined}>
           <span>{c.changelog.nav}</span>
+        </a>
+        <a
+          href={compatibilityHref}
+          data-nav-compatibility
+          aria-current={current === "compatibility" ? "page" : undefined}
+        >
+          <span>{c.compatibility.nav}</span>
         </a>
       </div>
       <div class="mobile-menu-foot">
