@@ -39,6 +39,7 @@ import cn.rainafter.app.gazekeep.core.diagnostic.DiagnosticReport
 import cn.rainafter.app.gazekeep.core.diagnostic.ScopeHitStatus
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.BackendLock
+import cn.rainafter.app.gazekeep.core.model.Readiness
 import cn.rainafter.app.gazekeep.ui.components.AppScaffold
 import cn.rainafter.app.gazekeep.ui.components.SettingsGroupTitle
 import cn.rainafter.app.gazekeep.ui.components.StatusBannerBadge
@@ -466,7 +467,11 @@ private fun BackendsCard(state: ControllerState, checks: List<DiagnosticCheckIte
       val baseReadiness = readiness?.let { readinessLabel(it) }
         ?: stringResource(Res.string.diag_backend_unknown_readiness)
       val recovery = state.recoveryStates[backendId]
-      val summary = if (recovery != null && recovery !is BackendRecoveryState.Idle) {
+      val duplicatesSetupStep =
+        readiness is Readiness.NeedsSetup &&
+          recovery is BackendRecoveryState.Unrecoverable &&
+          readiness.step == recovery.step
+      val summary = if (recovery != null && recovery !is BackendRecoveryState.Idle && !duplicatesSetupStep) {
         "$baseReadiness · ${recoveryStateText(recovery)}"
       } else {
         baseReadiness

@@ -4,12 +4,16 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState
 import cn.rainafter.app.gazekeep.core.engine.AbortReason
 import cn.rainafter.app.gazekeep.core.engine.DecisionReason
 import cn.rainafter.app.gazekeep.core.engine.LastOutcome
 import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
+import cn.rainafter.app.gazekeep.core.model.BackendLock
 import cn.rainafter.app.gazekeep.core.model.FrameVerdict
+import cn.rainafter.app.gazekeep.core.model.Readiness
+import cn.rainafter.app.gazekeep.core.model.SetupStep
 import cn.rainafter.app.gazekeep.core.policy.SkipReason
 import cn.rainafter.app.gazekeep.ui.contract.UiNotice
 import cn.rainafter.app.gazekeep.ui.testing.launchApp
@@ -18,6 +22,8 @@ import cn.rainafter.app.gazekeep.ui.testing.text
 import gazekeep.shared.generated.resources.Res
 import gazekeep.shared.generated.resources.about_feedback
 import gazekeep.shared.generated.resources.home_decision_looking
+import gazekeep.shared.generated.resources.home_diagnostics_summary_issue
+import gazekeep.shared.generated.resources.home_diagnostics_summary_ok
 import gazekeep.shared.generated.resources.home_outcome_aborted_camera
 import gazekeep.shared.generated.resources.home_outcome_max_hold
 import gazekeep.shared.generated.resources.home_outcome_too_dark
@@ -148,5 +154,27 @@ class HomeUiTest {
     app.assertShown(text(Res.string.settings_need_backend))
     app.click(text(Res.string.settings_need_backend))
     app.assertShown(text(Res.string.settings_backend))
+  }
+
+  @Test
+  fun autoFallbackActiveBackendDoesNotFlagDiagnosticsEntryAsIssue() {
+    val base = readyState()
+    val app = rule.launchApp(
+      base.copy(
+        config = base.config.copy(enabled = true, backendLock = BackendLock.Auto),
+        serviceRunning = true,
+        activeBackend = BackendId.Accessibility,
+        backends = mapOf(
+          BackendId.Lsposed to Readiness.NeedsSetup(SetupStep.Reboot),
+          BackendId.Shizuku to Readiness.NeedsSetup(SetupStep.GrantShizukuPermission),
+          BackendId.Accessibility to Readiness.Ready,
+        ),
+        recoveryStates = mapOf(
+          BackendId.Lsposed to BackendRecoveryState.Unrecoverable(SetupStep.Reboot, "main_hook_unready"),
+        ),
+      ),
+    )
+    app.assertShown(text(Res.string.home_diagnostics_summary_ok))
+    app.assertNotShown(text(Res.string.home_diagnostics_summary_issue))
   }
 }

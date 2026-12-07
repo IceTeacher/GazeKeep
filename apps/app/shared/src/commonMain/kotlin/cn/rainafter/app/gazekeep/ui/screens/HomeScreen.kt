@@ -27,6 +27,7 @@ import cn.rainafter.app.gazekeep.core.engine.DecisionReason
 import cn.rainafter.app.gazekeep.core.engine.LastOutcome
 import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
+import cn.rainafter.app.gazekeep.core.model.BackendLock
 import cn.rainafter.app.gazekeep.core.model.FrameVerdict
 import cn.rainafter.app.gazekeep.core.model.Readiness
 import cn.rainafter.app.gazekeep.core.policy.SkipReason
@@ -474,14 +475,7 @@ private fun outcomeSubtitle(outcome: LastOutcome): String? = when (outcome.reaso
 
 @Composable
 private fun DiagnosticsEntryCard(state: ControllerState, onClick: () -> Unit) {
-  val hasIssue =
-    !state.cameraGranted ||
-      !state.selfTestPassed ||
-      state.unexpectedStopDetected ||
-      (state.config.enabled && (!state.serviceRunning || state.activeBackend == null)) ||
-      state.recoveryStates.values.any {
-        it !is BackendRecoveryState.Idle && it !is BackendRecoveryState.Recovered
-      }
+  val hasIssue = hasDiagnosticsIssue(state)
   Card(modifier = Modifier.fillMaxWidth()) {
     BasicComponent(
       title = stringResource(Res.string.home_diagnostics_entry),
@@ -502,5 +496,28 @@ private fun DiagnosticsEntryCard(state: ControllerState, onClick: () -> Unit) {
       },
       onClick = onClick,
     )
+  }
+}
+
+private fun hasDiagnosticsIssue(state: ControllerState): Boolean {
+  if (!state.cameraGranted || !state.selfTestPassed || state.unexpectedStopDetected) return true
+  if (state.config.enabled && (!state.serviceRunning || state.activeBackend == null)) return true
+  val lockedBackendId = when (state.config.backendLock) {
+    BackendLock.Auto -> null
+    BackendLock.Lsposed -> BackendId.Lsposed
+    BackendLock.Shizuku -> BackendId.Shizuku
+    BackendLock.Accessibility -> BackendId.Accessibility
+  }
+  if (lockedBackendId != null) {
+    val recovery = state.recoveryStates[lockedBackendId]
+    return state.backends[lockedBackendId] != Readiness.Ready ||
+      (recovery != null && recovery !is BackendRecoveryState.Idle && recovery !is BackendRecoveryState.Recovered)
+  }
+  val hasReadyOrActive =
+    (state.activeBackend != null && state.backends[state.activeBackend] == Readiness.Ready) ||
+      (!state.config.enabled && state.backends.values.any { it == Readiness.Ready })
+  if (hasReadyOrActive) return false
+  return state.recoveryStates.values.any {
+    it !is BackendRecoveryState.Idle && it !is BackendRecoveryState.Recovered
   }
 }

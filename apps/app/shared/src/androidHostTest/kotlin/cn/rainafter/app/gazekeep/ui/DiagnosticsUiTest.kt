@@ -51,6 +51,7 @@ import gazekeep.shared.generated.resources.diag_section_primary
 import gazekeep.shared.generated.resources.diag_title
 import gazekeep.shared.generated.resources.home_diagnostics_entry
 import gazekeep.shared.generated.resources.m2_shizuku_needs_permission
+import gazekeep.shared.generated.resources.m3_lsposed_reboot
 import gazekeep.shared.generated.resources.nav_settings
 import gazekeep.shared.generated.resources.settings_apps_whitelist_title
 import gazekeep.shared.generated.resources.settings_backend
@@ -310,5 +311,32 @@ class DiagnosticsUiTest {
     rule.onNodeWithText(text(Res.string.diag_section_last_decision)).performScrollTo()
     app.assertShown(text(Res.string.diag_reason_normal_extended_title))
     assertTrue(rule.onAllNodesWithText("95ms", substring = true).fetchSemanticsNodes().isNotEmpty())
+  }
+
+  @Test
+  fun unrecoverableChannelMatchingNeedsSetupStepDoesNotRepeatSameGuidance() {
+    val base = runningReadyState()
+    val app = rule.launchApp(
+      base.copy(
+        activeBackend = BackendId.Accessibility,
+        backends = mapOf(
+          BackendId.Lsposed to Readiness.NeedsSetup(SetupStep.Reboot),
+          BackendId.Shizuku to Readiness.NeedsSetup(SetupStep.GrantShizukuPermission),
+          BackendId.Accessibility to Readiness.Ready,
+        ),
+        recoveryStates = mapOf(
+          BackendId.Lsposed to BackendRecoveryState.Unrecoverable(SetupStep.Reboot, "main_hook_unready"),
+        ),
+      ),
+    )
+    app.openDiagnosticsFromHome()
+    rule.onNodeWithText(text(Res.string.diag_section_backends)).performScrollTo()
+    val rebootText = text(Res.string.m3_lsposed_reboot)
+    app.assertShown(rebootText)
+    assertEquals(
+      emptyList(),
+      rule.onAllNodesWithText("$rebootText · ", substring = true).fetchSemanticsNodes(),
+      "Channel summary should not repeat identical reboot guidance",
+    )
   }
 }
