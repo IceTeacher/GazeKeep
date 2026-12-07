@@ -28,6 +28,7 @@ class SessionBackendOrchestratorTest {
     override val id: BackendId,
     initial: Readiness = Readiness.NeedsSetup(SetupStep.StartShizuku),
     private val onAttach: suspend (FakeBackend) -> Unit = {},
+    private val onRecheck: (FakeBackend) -> Boolean = { false },
   ) : KeepAwakeBackend {
     val mutableReadiness = MutableStateFlow(initial)
     override val readiness: StateFlow<Readiness> = mutableReadiness
@@ -41,6 +42,8 @@ class SessionBackendOrchestratorTest {
     override suspend fun detach() {
       attached = false
     }
+
+    override fun recheckReadiness(): Boolean = onRecheck(this)
 
     override suspend fun extend(token: ExtendToken) = ExtendResult.Done
     override suspend fun release() = Unit
@@ -385,6 +388,95 @@ class SessionBackendOrchestratorTest {
       )
       assertTrue(orch.retryRateLimited())
       assertTrue(shizukuRetried)
+    } finally {
+      orch.cancel()
+      scope.cancel()
+    }
+  }
+
+  @Test
+  fun syncBackendReadinessRechecksNeedsSetupShizukuAndActivatesAutoFromNull() = runBlocking {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    var granted = false
+    val shizuku = FakeBackend(
+      BackendId.Shizuku,
+      Readiness.NeedsSetup(SetupStep.GrantShizukuPermission),
+      onRecheck = { backend ->
+        if (!granted) {
+          false
+        } else {
+          backend.mutableReadiness.value = Readiness.Ready
+          true
+        }
+      },
+    )
+    val lsposed = FakeBackend(BackendId.Lsposed, Readiness.NeedsSetup(SetupStep.InstallFramework))
+    val selections = mutableListOf<BackendId?>()
+    val orch = orchestrator(scope, BackendLock.Auto, shizuku, lsposed = lsposed, selections = selections)
+    try {
+      orch.start()
+      assertEquals(listOf<BackendId?>(null), selections)
+      assertNull(orch.activeBackendId)
+
+      granted = true
+      assertTrue(orch.syncBackendReadiness())
+      assertEquals(listOf<BackendId?>(null, BackendId.Shizuku), selections)
+      assertEquals(BackendId.Shizuku, orch.activeBackendId)
+    } finally {
+      orch.cancel()
+      scope.cancel()
+    }
+  }
+
+  @Test
+  fun syncBackendReadinessUpgradesAutoFromAccessibilityToShizuku() = runBlocking {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    var granted = false
+    val shizuku = FakeBackend(
+      BackendId.Shizuku,
+      Readiness.NeedsSetup(SetupStep.GrantShizukuPermission),
+      onRecheck = { backend ->
+        if (!granted) {
+          false
+        } else {
+          backend.mutableReadiness.value = Readiness.Ready
+          true
+        }
+      },
+    )
+    val lsposed = FakeBackend(BackendId.Lsposed, Readiness.NeedsSetup(SetupStep.InstallFramework))
+    val a11y = FakeBackend(BackendId.Accessibility, Readiness.Ready)
+    val selections = mutableListOf<BackendId?>()
+    val orch = orchestrator(scope, BackendLock.Auto, shizuku, lsposed = lsposed, a11y = a11y, selections = selections)
+    try {
+      orch.start()
+      assertEquals(listOf<BackendId?>(BackendId.Accessibility), selections)
+
+      granted = true
+      assertTrue(orch.syncBackendReadiness())
+      assertEquals(listOf<BackendId?>(BackendId.Accessibility, BackendId.Shizuku), selections)
+      assertEquals(BackendId.Shizuku, orch.activeBackendId)
+    } finally {
+      orch.cancel()
+      scope.cancel()
+    }
+  }
+
+  @Test
+  fun accessibilityReattachesInlineBeforeInitialSelectionWithoutSpuriousNull() = runBlocking {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    val shizuku = FakeBackend(BackendId.Shizuku, Readiness.NeedsSetup(SetupStep.StartShizuku))
+    val lsposed = FakeBackend(BackendId.Lsposed, Readiness.NeedsSetup(SetupStep.InstallFramework))
+    val a11y = FakeBackend(
+      BackendId.Accessibility,
+      Readiness.NeedsSetup(SetupStep.EnableAccessibilityService),
+      onAttach = { it.mutableReadiness.value = Readiness.Ready },
+    )
+    val selections = mutableListOf<BackendId?>()
+    val orch = orchestrator(scope, BackendLock.Auto, shizuku, lsposed = lsposed, a11y = a11y, selections = selections)
+    try {
+      orch.start()
+      assertEquals(listOf<BackendId?>(BackendId.Accessibility), selections)
     } finally {
       orch.cancel()
       scope.cancel()

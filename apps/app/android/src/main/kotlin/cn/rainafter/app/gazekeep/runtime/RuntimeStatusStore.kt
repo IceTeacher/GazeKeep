@@ -32,6 +32,8 @@ object RuntimeStatusStore {
 
   @Volatile private var recoveryRetryHandler: (() -> Boolean)? = null
 
+  @Volatile private var backendSyncHandler: (() -> Boolean)? = null
+
   private val mutableStatus = MutableStateFlow(RuntimeStatus())
   val status = mutableStatus.asStateFlow()
 
@@ -121,6 +123,12 @@ object RuntimeStatusStore {
 
   fun retryRateLimitedBackends(): Boolean = recoveryRetryHandler?.invoke() == true
 
+  fun registerBackendSync(handler: (() -> Boolean)?) {
+    backendSyncHandler = handler
+  }
+
+  fun syncSessionBackends(): Boolean = backendSyncHandler?.invoke() == true
+
   fun clearLastDecision() {
     mutableStatus.update {
       it.copy(
@@ -136,6 +144,7 @@ object RuntimeStatusStore {
   fun resetForTest() {
     intentionalStop = false
     recoveryRetryHandler = null
+    backendSyncHandler = null
     mutableStatus.value = RuntimeStatus()
   }
 }

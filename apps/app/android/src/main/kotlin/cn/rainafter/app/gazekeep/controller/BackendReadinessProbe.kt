@@ -10,6 +10,7 @@ import android.view.accessibility.AccessibilityManager
 import androidx.core.content.ContextCompat
 import cn.rainafter.app.gazekeep.backend.a11y.GazeA11yService
 import cn.rainafter.app.gazekeep.backend.lsposed.LsposedKeepAwakeBackend
+import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.Readiness
 import cn.rainafter.app.gazekeep.core.model.SetupStep
@@ -36,8 +37,11 @@ class BackendReadinessProbe(private val context: Context) {
   }
 
   suspend fun read(): BackendReadinessSnapshot {
-    val lsposedReadiness = withContext(Dispatchers.IO) { lsposed.checkReadiness() }
     val runtimeStatus = RuntimeStatusStore.status.value
+    val lsposedReadiness = resolveLsposedReadiness(
+      probed = withContext(Dispatchers.IO) { lsposed.checkReadiness() },
+      runtimeStatus = runtimeStatus,
+    )
     val shizukuReadiness = runCatching {
       resolveShizukuReadiness(
         binderAlive = Shizuku.pingBinder(),
@@ -79,6 +83,19 @@ class BackendReadinessProbe(private val context: Context) {
   }
 
   internal companion object {
+    fun resolveLsposedReadiness(probed: Readiness, runtimeStatus: RuntimeStatus): Readiness {
+      if (probed != Readiness.Ready || !runtimeStatus.running) return probed
+      val runtimeReadiness = runtimeStatus.backendReadiness[BackendId.Lsposed]
+      if (runtimeReadiness != null && runtimeReadiness != Readiness.Ready) {
+        return runtimeReadiness
+      }
+      val runtimeRecovery = runtimeStatus.recoveryStates[BackendId.Lsposed]
+      if (runtimeRecovery is BackendRecoveryState.Unrecoverable) {
+        return Readiness.NeedsSetup(runtimeRecovery.step)
+      }
+      return probed
+    }
+
     fun resolveShizukuReadiness(
       binderAlive: Boolean,
       permissionGranted: Boolean,

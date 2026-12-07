@@ -46,6 +46,7 @@ internal class SessionBackendOrchestrator(
   var lsposedBackend: KeepAwakeBackend? = null
     private set
   private var mainJob: Job? = null
+  private var selector: BackendSelector? = null
   private var switchWorkerJob: Job? = null
   private var shizukuJob: Job? = null
   private var shizukuRecoveryJob: Job? = null
@@ -63,6 +64,21 @@ internal class SessionBackendOrchestrator(
       }
     }
     return retried
+  }
+
+  fun syncBackendReadiness(): Boolean {
+    var changed = false
+    for (candidate in listOfNotNull(lsposedBackend, shizukuBackend)) {
+      if (candidate.readiness.value is Readiness.NeedsSetup && candidate.recheckReadiness()) {
+        changed = true
+      }
+    }
+    val desired = selector?.select()
+    if (desired !== currentBackend) {
+      switchRequests.trySend(Unit)
+      changed = true
+    }
+    return changed
   }
 
   val activeBackendId: BackendId?
@@ -83,6 +99,7 @@ internal class SessionBackendOrchestrator(
       lsposed?.let { put(BackendId.Lsposed, it) }
     }
     val selector = BackendSelector(lock, candidates)
+    this.selector = selector
 
     mainJob = scope.launch {
       if (lsposed != null) {
@@ -101,6 +118,9 @@ internal class SessionBackendOrchestrator(
           onShizukuReadiness(shizuku.readiness.value)
           onBackendReadiness(BackendId.Shizuku, shizuku.readiness.value)
         }
+      }
+      if (a11y != null && a11y.readiness.value !is Readiness.Ready && selector.select() == null) {
+        runCatching { a11y.attach() }
       }
 
       switchBackend(selector)
@@ -166,6 +186,7 @@ internal class SessionBackendOrchestrator(
     lsposedRecoveryJob = null
     a11yJob?.cancel()
     a11yJob = null
+    selector = null
   }
 
   private suspend fun switchBackend(selector: BackendSelector): Unit = switchMutex.withLock {

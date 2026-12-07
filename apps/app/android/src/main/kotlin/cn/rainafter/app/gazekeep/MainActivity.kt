@@ -58,6 +58,12 @@ class MainActivity : ComponentActivity() {
       controller.refresh()
     }
   }
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus && ::controller.isInitialized) {
+      controller.refresh()
+    }
+  }
   override fun onPause() {
     if (::controller.isInitialized) controller.pauseSelfTest()
     super.onPause()

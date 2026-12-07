@@ -1,5 +1,6 @@
 package cn.rainafter.app.gazekeep.controller
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -17,7 +18,6 @@ import cn.rainafter.app.gazekeep.applist.LaunchableAppsRepository
 import cn.rainafter.app.gazekeep.backend.a11y.GazeA11yService
 import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState
 import cn.rainafter.app.gazekeep.core.diagnostic.CameraAvailabilityStatus
-import cn.rainafter.app.gazekeep.core.model.AppFilterMode
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.BackendLock
 import cn.rainafter.app.gazekeep.core.model.ConfigBackupCodec
@@ -44,21 +44,21 @@ import cn.rainafter.app.gazekeep.ui.contract.ConfigTransferResult
 import cn.rainafter.app.gazekeep.ui.contract.ControllerState
 import cn.rainafter.app.gazekeep.ui.contract.DiagnosticsSnapshot
 import cn.rainafter.app.gazekeep.ui.contract.GazeKeepController
-import cn.rainafter.app.gazekeep.ui.contract.UiNotice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import rikka.shizuku.Shizuku
 import java.util.concurrent.atomic.AtomicLong
 
@@ -82,6 +82,7 @@ class AndroidGazeKeepController internal constructor(
   private val attachSystemListeners: Boolean,
   private val syncIndicator: suspend (Boolean) -> Unit,
   private val selfTestFactory: (CoroutineScope, CaptureOwnershipCoordinator) -> SelfTestCoordinator,
+  private val syncSessionBackends: () -> Boolean = { RuntimeStatusStore.syncSessionBackends() },
 ) : GazeKeepController,
   AutoCloseable {
   constructor(
@@ -102,6 +103,7 @@ class AndroidGazeKeepController internal constructor(
     attachSystemListeners = true,
     syncIndicator = { enabled -> BackendReadinessProbe(context.applicationContext).syncHideCameraIndicator(enabled) },
     selfTestFactory = { s, own -> SelfTestCoordinator(context.applicationContext, s, store, own) },
+    syncSessionBackends = { RuntimeStatusStore.syncSessionBackends() },
   )
 
   private val context = context.applicationContext
@@ -112,13 +114,17 @@ class AndroidGazeKeepController internal constructor(
   override val state = mutableState.asStateFlow()
   private var lastSelfHealUptime: Long? = null
   private var lastRecoveryRetryUptime: Long? = null
+  private var readinessLoaded = false
+  private var saveFailed = false
+  private var diagnosticsInitialized = false
+  private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
 
   @Volatile private var lastCameraGranted: Boolean? = null
   private val selfTestCoordinator = selfTestFactory(scope, ownership)
   override val selfTest = selfTestCoordinator.state
   private val decisionLogs = DecisionLogs.get(this.context)
   private val appsRepository = LaunchableAppsRepository(context, scope) { loadState, apps ->
-    mutableState.update { it.copy(apps = apps, appsLoadState = loadState) }
+    updateControllerState { it.copy(apps = apps, appsLoadState = loadState) }
   }
   private val permissionListener = Shizuku.OnRequestPermissionResultListener { _, _ -> refresh() }
   private val binderReceived = Shizuku.OnBinderReceivedListener { refresh() }
@@ -133,6 +139,27 @@ class AndroidGazeKeepController internal constructor(
   private val accessibilitySettingsObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
     override fun onChange(selfChange: Boolean) {
       refresh()
+    }
+  }
+  private val powerReceiver = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+      scope.launch {
+        val power = powerStateReader()
+        updateControllerState { current ->
+          current.copy(
+            diagnostics = current.diagnostics.copy(
+              batteryPercent = power.batteryPercent,
+              isCharging = power.isCharging,
+              powerSaveMode = power.powerSaveMode,
+            ),
+          )
+        }
+      }
+    }
+  }
+  private val packageReceiver = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+      scope.launch { appsRepository.invalidateAndReloadIfLoaded() }
     }
   }
 
@@ -154,35 +181,48 @@ class AndroidGazeKeepController internal constructor(
           resolver.registerContentObserver(uri, false, accessibilitySettingsObserver)
         }
       }
+      runCatching {
+        val powerFilter = IntentFilter().apply {
+          addAction(Intent.ACTION_BATTERY_CHANGED)
+          addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        }
+        val packageFilter = IntentFilter().apply {
+          addAction(Intent.ACTION_PACKAGE_ADDED)
+          addAction(Intent.ACTION_PACKAGE_REMOVED)
+          addAction(Intent.ACTION_PACKAGE_REPLACED)
+          addDataScheme("package")
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+          this.context.registerReceiver(powerReceiver, powerFilter, Context.RECEIVER_NOT_EXPORTED)
+          this.context.registerReceiver(packageReceiver, packageFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+          @Suppress("DEPRECATION")
+          this.context.registerReceiver(powerReceiver, powerFilter)
+          @Suppress("DEPRECATION")
+          this.context.registerReceiver(packageReceiver, packageFilter)
+        }
+      }
     }
-    scope.launch(Dispatchers.IO) {
-      val notices = runCatching {
-        this@AndroidGazeKeepController.context.assets.open("THIRD_PARTY_NOTICES.txt")
-          .bufferedReader()
-          .use { it.readText() }
-      }.getOrDefault("")
-      mutableState.update { it.copy(thirdPartyNotices = notices) }
+    scope.launch {
+      val notices = withContext(Dispatchers.IO) {
+        runCatching {
+          this@AndroidGazeKeepController.context.assets.open("THIRD_PARTY_NOTICES.txt")
+            .bufferedReader()
+            .use { it.readText() }
+        }.getOrDefault("")
+      }
+      updateControllerState { it.copy(thirdPartyNotices = notices) }
     }
     scope.launch {
       try {
         store.settings.collect { settings ->
           val firstLoad = !state.value.loaded
-          mutableState.update {
-            val clearNotice = it.notice == UiNotice.SaveFailed ||
-              (
-                it.notice == UiNotice.EmptyScope &&
-                  !(
-                    settings.config.enabled &&
-                      settings.config.appFilterMode == AppFilterMode.Whitelist &&
-                      settings.config.whitelistPackages.isEmpty()
-                    )
-                )
+          saveFailed = false
+          updateControllerState {
             it.copy(
               loaded = true,
               config = settings.config,
-              selfTestPassed =
-              settings.selfTestPassedAt != null,
-              notice = if (clearNotice) null else it.notice,
+              selfTestPassed = settings.selfTestPassedAt != null,
             )
           }
           syncIndicatorState()
@@ -196,14 +236,19 @@ class AndroidGazeKeepController internal constructor(
       } catch (error: CancellationException) {
         throw error
       } catch (_: Exception) {
-        mutableState.update { it.copy(loaded = true, config = GazeConfig(), notice = UiNotice.SaveFailed) }
+        saveFailed = true
+        updateControllerState { it.copy(loaded = true, config = GazeConfig()) }
         stopEngine()
       }
     }
     scope.launch {
-      var lastShizukuReadiness: Readiness? = RuntimeStatusStore.status.value.shizukuReadiness
+      val initialRuntime = RuntimeStatusStore.status.value
+      var lastBackendReadiness: Map<BackendId, Readiness> = initialRuntime.backendReadiness
+      var lastRunning: Boolean = initialRuntime.running
+      var lastBackend: BackendId? = initialRuntime.backend
+      var lastRecoveryStates: Map<BackendId, BackendRecoveryState> = initialRuntime.recoveryStates
       RuntimeStatusStore.status.collect { runtime ->
-        mutableState.update {
+        updateControllerState {
           it.copy(
             serviceRunning = runtime.running,
             activeBackend = runtime.backend,
@@ -213,20 +258,26 @@ class AndroidGazeKeepController internal constructor(
             lastRecovery = runtime.lastRecovery,
             recoveryStates = runtime.recoveryStates,
             unexpectedStopDetected = runtime.unexpectedStopDetected,
-            notice = if (it.notice == UiNotice.NeedsBackend && runtime.backend != null) null else it.notice,
           )
         }
         syncIndicatorState()
         GazeQuickTileService.requestRefresh(context)
-        if (runtime.shizukuReadiness != lastShizukuReadiness) {
-          lastShizukuReadiness = runtime.shizukuReadiness
+        if (runtime.backendReadiness != lastBackendReadiness ||
+          runtime.running != lastRunning ||
+          runtime.backend != lastBackend ||
+          runtime.recoveryStates != lastRecoveryStates
+        ) {
+          lastBackendReadiness = runtime.backendReadiness
+          lastRunning = runtime.running
+          lastBackend = runtime.backend
+          lastRecoveryStates = runtime.recoveryStates
           refresh()
         }
       }
     }
     scope.launch {
       decisionLogs.entries.collect { entries ->
-        mutableState.update { it.copy(logs = entries) }
+        updateControllerState { it.copy(logs = entries) }
       }
     }
     scope.launch {
@@ -234,80 +285,144 @@ class AndroidGazeKeepController internal constructor(
     }
     scope.launch {
       backupNoticeFlow.collect { notice ->
-        mutableState.update { it.copy(backupNotice = notice) }
+        updateControllerState { it.copy(backupNotice = notice) }
+      }
+    }
+    scope.launch {
+      for (signal in refreshRequests) {
+        performRefresh()
       }
     }
   }
 
+  private inline fun updateControllerState(crossinline transform: (ControllerState) -> ControllerState) {
+    mutableState.update { current ->
+      val updated = transform(current)
+      updated.copy(
+        notice = resolveUiNotice(
+          loaded = updated.loaded,
+          readinessLoaded = readinessLoaded,
+          saveFailed = saveFailed,
+          cameraGranted = updated.cameraGranted,
+          selfTestPassed = updated.selfTestPassed,
+          config = updated.config,
+          backends = updated.backends,
+          activeBackend = updated.activeBackend,
+        ),
+      )
+    }
+  }
+
   private fun applyReadiness(readiness: BackendReadinessSnapshot) {
-    mutableState.update {
-      val backendReady = readiness.backends.values.any { value -> value == Readiness.Ready }
+    readinessLoaded = true
+    updateControllerState {
       it.copy(
         cameraGranted = readiness.cameraGranted,
         backends = readiness.backends,
         hideCameraIndicatorReady = readiness.hideCameraIndicatorReady,
-        notice = if (it.notice == UiNotice.NeedsBackend && backendReady) null else it.notice,
       )
     }
   }
 
   override fun refresh() {
-    scope.launch {
-      val readiness = readinessReader()
-      applyReadiness(readiness)
-      GazeQuickTileService.requestRefresh(context)
-      syncIndicatorState()
-      // 首次读取只记录基线，避免每次打开应用都把默认未授权当作权限恢复。
-      val wasGranted = lastCameraGranted
-      lastCameraGranted = readiness.cameraGranted
-      val current = state.value
-      val now = uptimeClock()
-      var reconfigured = false
-      if (wasGranted != null && current.loaded &&
-        shouldResumeAfterCameraGrant(
-          wasGranted,
-          readiness.cameraGranted,
-          current.config.enabled,
-          current.selfTestPassed,
-        )
-      ) {
-        lastSelfHealUptime = now
-        reconfigured = true
-        reconfigureEngine()
-      }
-      if (current.loaded && current.config.enabled && current.selfTestPassed && readiness.cameraGranted) {
-        if (!reconfigured && (!current.serviceRunning || current.unexpectedStopDetected)) {
-          val lastHeal = lastSelfHealUptime
-          if (lastHeal == null || now - lastHeal >= FOREGROUND_SELF_HEAL_COOLDOWN_MS) {
-            lastSelfHealUptime = now
-            reconfigureEngine()
-          }
-        } else if (current.serviceRunning && !current.unexpectedStopDetected) {
-          val hasRateLimited = current.recoveryStates.values.any { it is BackendRecoveryState.RateLimited }
-          val lockedUnavailable = when (current.config.backendLock) {
-            BackendLock.Lsposed -> readiness.backends[BackendId.Lsposed] is Readiness.Unavailable
-            BackendLock.Shizuku -> readiness.backends[BackendId.Shizuku] is Readiness.Unavailable
-            BackendLock.Accessibility -> readiness.backends[BackendId.Accessibility] is Readiness.Unavailable
-            BackendLock.Auto -> readiness.backends.values.any { it is Readiness.Unavailable }
-          }
-          val lastRetry = lastRecoveryRetryUptime
-          if ((hasRateLimited || lockedUnavailable) &&
-            (lastRetry == null || now - lastRetry >= FOREGROUND_SELF_HEAL_COOLDOWN_MS)
-          ) {
-            lastRecoveryRetryUptime = now
-            retryRateLimitedBackends()
-          }
+    refreshRequests.trySend(Unit)
+  }
+
+  private suspend fun performRefresh() {
+    val readiness = readinessReader()
+    applyReadiness(readiness)
+    val power = powerStateReader()
+    val cameraAvailability = if (diagnosticsInitialized) cameraAvailabilityProbe() else null
+    updateControllerState { current ->
+      current.copy(
+        diagnostics = current.diagnostics.copy(
+          cameraAvailability = cameraAvailability ?: current.diagnostics.cameraAvailability,
+          batteryPercent = power.batteryPercent,
+          isCharging = power.isCharging,
+          powerSaveMode = power.powerSaveMode,
+        ),
+      )
+    }
+    GazeQuickTileService.requestRefresh(context)
+    syncIndicatorState()
+    // 首次读取只记录基线，避免每次打开应用都把默认未授权当作权限恢复。
+    val wasGranted = lastCameraGranted
+    lastCameraGranted = readiness.cameraGranted
+    val current = state.value
+    val now = uptimeClock()
+    var reconfigured = false
+    if (wasGranted != null && current.loaded &&
+      shouldResumeAfterCameraGrant(
+        wasGranted,
+        readiness.cameraGranted,
+        current.config.enabled,
+        current.selfTestPassed,
+      )
+    ) {
+      lastSelfHealUptime = now
+      reconfigured = true
+      reconfigureEngine()
+    }
+    if (current.loaded && current.config.enabled && current.selfTestPassed && readiness.cameraGranted) {
+      syncRunningSessionIfNeeded(
+        readiness = readiness,
+        current = current,
+        now = now,
+        bypassCooldown = false,
+        justReconfigured = reconfigured,
+      )
+    }
+  }
+
+  private fun syncRunningSessionIfNeeded(
+    readiness: BackendReadinessSnapshot,
+    current: ControllerState,
+    now: Long,
+    bypassCooldown: Boolean,
+    justReconfigured: Boolean = false,
+  ) {
+    if (!current.serviceRunning || current.unexpectedStopDetected) {
+      if (!justReconfigured) {
+        val lastHeal = lastSelfHealUptime
+        if (bypassCooldown || lastHeal == null || now - lastHeal >= FOREGROUND_SELF_HEAL_COOLDOWN_MS) {
+          lastSelfHealUptime = now
+          reconfigureEngine()
         }
       }
+      return
+    }
+    if (needsSessionBackendSync(
+        lock = current.config.backendLock,
+        probedBackends = readiness.backends,
+        activeBackend = current.activeBackend,
+        runtimeBackendReadiness = RuntimeStatusStore.status.value.backendReadiness,
+      )
+    ) {
+      syncSessionBackends()
+    }
+    val hasRateLimited = current.recoveryStates.values.any { it is BackendRecoveryState.RateLimited }
+    val lockedUnavailable = when (current.config.backendLock) {
+      BackendLock.Lsposed -> readiness.backends[BackendId.Lsposed] is Readiness.Unavailable
+      BackendLock.Shizuku -> readiness.backends[BackendId.Shizuku] is Readiness.Unavailable
+      BackendLock.Accessibility -> readiness.backends[BackendId.Accessibility] is Readiness.Unavailable
+      BackendLock.Auto -> readiness.backends.values.any { it is Readiness.Unavailable }
+    }
+    val lastRetry = lastRecoveryRetryUptime
+    if ((hasRateLimited || lockedUnavailable) &&
+      (bypassCooldown || lastRetry == null || now - lastRetry >= FOREGROUND_SELF_HEAL_COOLDOWN_MS)
+    ) {
+      lastRecoveryRetryUptime = now
+      retryRateLimitedBackends()
     }
   }
 
   override suspend fun runDiagnostics() {
+    diagnosticsInitialized = true
     val readiness = readinessReader()
     applyReadiness(readiness)
     val cameraAvailability = cameraAvailabilityProbe()
     val power = powerStateReader()
-    mutableState.update {
+    updateControllerState {
       it.copy(
         diagnostics = DiagnosticsSnapshot(
           cameraAvailability = cameraAvailability,
@@ -317,19 +432,37 @@ class AndroidGazeKeepController internal constructor(
         ),
       )
     }
+    val current = state.value
+    if (current.loaded && current.config.enabled && current.selfTestPassed && readiness.cameraGranted) {
+      syncRunningSessionIfNeeded(
+        readiness = readiness,
+        current = current,
+        now = uptimeClock(),
+        bypassCooldown = true,
+      )
+    }
     GazeQuickTileService.requestRefresh(context)
     syncIndicatorState()
   }
 
   override suspend fun updateConfig(transform: (GazeConfig) -> GazeConfig) = configMutationMutex.withLock {
     try {
-      store.update(transform)
-      mutableState.update { it.copy(notice = null) }
+      val saved = store.update(transform)
+      saveFailed = false
+      updateControllerState {
+        it.copy(
+          loaded = true,
+          config = saved.config,
+          selfTestPassed = saved.selfTestPassedAt != null,
+        )
+      }
+      syncIndicatorState()
       reconfigureEngine()
     } catch (error: CancellationException) {
       throw error
     } catch (_: Exception) {
-      mutableState.update { it.copy(notice = UiNotice.SaveFailed) }
+      saveFailed = true
+      updateControllerState { it }
       stopEngine()
     }
   }
@@ -341,17 +474,18 @@ class AndroidGazeKeepController internal constructor(
     store = store,
     readResult = readResult,
     onApplied = { saved ->
-      mutableState.update {
+      saveFailed = false
+      updateControllerState {
         it.copy(
           config = saved.config,
           selfTestPassed = saved.selfTestPassedAt != null,
-          notice = null,
         )
       }
       syncIndicatorState()
     },
     onSaveFailed = {
-      mutableState.update { it.copy(notice = UiNotice.SaveFailed) }
+      saveFailed = true
+      updateControllerState { it }
     },
   )
 
@@ -388,42 +522,26 @@ class AndroidGazeKeepController internal constructor(
       } catch (error: CancellationException) {
         throw error
       } catch (_: Exception) {
-        mutableState.update { it.copy(notice = UiNotice.SaveFailed) }
+        saveFailed = true
+        updateControllerState { it }
         stopEngine()
         return
       }
-      if (state.value.backends.isEmpty()) {
+      if (!readinessLoaded) {
         val readiness = readinessReader()
         applyReadiness(readiness)
         if (lastCameraGranted == null) {
           lastCameraGranted = readiness.cameraGranted
         }
       }
-      when (enableRequirement(state.value.cameraGranted, settings.selfTestPassedAt != null)) {
-        EnableRequirement.Camera -> {
-          mutableState.update { it.copy(notice = UiNotice.NeedsCamera) }
-          return
-        }
-
-        EnableRequirement.SelfTest -> {
-          mutableState.update { it.copy(notice = UiNotice.NeedsSelfTest) }
-          return
-        }
-
-        EnableRequirement.Ready -> Unit
+      if (enableRequirement(state.value.cameraGranted, settings.selfTestPassedAt != null) != EnableRequirement.Ready) {
+        updateControllerState { it }
+        return
       }
     } else {
       RuntimeStatusStore.clearLastDecision()
     }
     updateConfig { it.copy(enabled = enabled) }
-    val current = state.value
-    val config = current.config
-    val backendMissing = current.backends.isNotEmpty() && current.backends.values.none { it == Readiness.Ready }
-    if (enabled && backendMissing) {
-      mutableState.update { it.copy(notice = UiNotice.NeedsBackend) }
-    } else if (enabled && config.appFilterMode == AppFilterMode.Whitelist && config.whitelistPackages.isEmpty()) {
-      mutableState.update { it.copy(notice = UiNotice.EmptyScope) }
-    }
     GazeQuickTileService.requestRefresh(context)
   }
 
@@ -441,7 +559,8 @@ class AndroidGazeKeepController internal constructor(
 
   override suspend fun captureSelfTest() {
     if (!state.value.cameraGranted) {
-      mutableState.update { it.copy(notice = UiNotice.NeedsCamera) }
+      readinessLoaded = true
+      updateControllerState { it.copy(cameraGranted = false) }
       return
     }
     selfTestCoordinator.capture(state.value.config.sensitivity)
@@ -457,6 +576,7 @@ class AndroidGazeKeepController internal constructor(
   override suspend fun loadApps() = appsRepository.load()
 
   override fun close() {
+    refreshRequests.close()
     appsRepository.close()
     selfTestCoordinator.close()
     if (attachSystemListeners) {
@@ -465,6 +585,8 @@ class AndroidGazeKeepController internal constructor(
         accessibilityManager?.removeAccessibilityServicesStateChangeListener(accessibilityServicesListener)
       }
       runCatching { context.contentResolver.unregisterContentObserver(accessibilitySettingsObserver) }
+      runCatching { context.unregisterReceiver(powerReceiver) }
+      runCatching { context.unregisterReceiver(packageReceiver) }
       Shizuku.removeRequestPermissionResultListener(permissionListener)
       Shizuku.removeBinderReceivedListener(binderReceived)
       Shizuku.removeBinderDeadListener(binderDead)

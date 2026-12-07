@@ -197,6 +197,7 @@ class BackendSession(
     ).also { orch ->
       orch.start()
       RuntimeStatusStore.registerRecoveryRetry { orch.retryRateLimited() }
+      RuntimeStatusStore.registerBackendSync { orch.syncBackendReadiness() }
     }
   }
 
@@ -413,6 +414,7 @@ class BackendSession(
     frameSource?.close()
     frameSource = null
     RuntimeStatusStore.registerRecoveryRetry(null)
+    RuntimeStatusStore.registerBackendSync(null)
     if (config.enabled && !RuntimeStatusStore.intentionalStop) {
       notifier.notifyAlert(Alert.BackendUnavailable)
       RuntimeStatusStore.markUnexpectedStop()

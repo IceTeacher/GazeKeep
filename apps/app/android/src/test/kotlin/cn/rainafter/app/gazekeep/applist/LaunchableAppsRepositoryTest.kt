@@ -124,4 +124,32 @@ class LaunchableAppsRepositoryTest {
     // 商店更新过的预装应用（如 Chrome）按用户应用显示。
     assertFalse(isSystemApp(ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))
   }
+
+  @Test fun invalidateAndReloadIfLoadedRefreshesAfterPackageChange() = runBlocking {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    var queries = 0
+    val snapshots = mutableListOf<Pair<AppListLoadState, List<AppEntry>>>()
+    val firstBatch = listOf(AppEntry("com.example.one", "One"))
+    val secondBatch = listOf(AppEntry("com.example.one", "One"), AppEntry("com.example.two", "Two"))
+    val repository = LaunchableAppsRepository(scope, { state, apps -> snapshots += state to apps }, {
+      if (queries++ == 0) firstBatch else secondBatch
+    })
+    try {
+      // 未曾加载过时，包变更不应提前触发后台查询。
+      repository.invalidateAndReloadIfLoaded()
+      assertEquals(0, queries)
+
+      repository.load()
+      assertEquals(1, queries)
+      assertEquals(firstBatch, snapshots.last().second)
+
+      // 卸载/安装应用失效缓存后自动重载最新列表。
+      repository.invalidateAndReloadIfLoaded()
+      assertEquals(2, queries)
+      assertEquals(AppListLoadState.Loaded to secondBatch, snapshots.last())
+    } finally {
+      repository.close()
+      scope.cancel()
+    }
+  }
 }
