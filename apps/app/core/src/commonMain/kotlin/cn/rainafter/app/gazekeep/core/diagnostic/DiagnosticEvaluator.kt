@@ -152,10 +152,15 @@ object DiagnosticEvaluator {
     }
   }
 
+  private fun isRecoveryClear(recovery: BackendRecoveryState?): Boolean =
+    recovery == null || recovery is BackendRecoveryState.Idle || recovery is BackendRecoveryState.Recovered
+
   private fun evaluateBackendIssue(input: DiagnosticInput): Pair<DiagnosticEntry, DiagnosticAction>? {
     if (input.config.backendLock == BackendLock.Auto) {
       val active = input.activeBackend
-      if (active != null && input.backends[active] == Readiness.Ready) {
+      if (active != null && input.backends[active] == Readiness.Ready &&
+        isRecoveryClear(input.recoveryStates[active])
+      ) {
         return null
       }
       if (!input.serviceRunning && input.backends.values.any { it == Readiness.Ready }) {
@@ -182,11 +187,22 @@ object DiagnosticEvaluator {
         )
         return entry to actionForBackend(input.backends[anyRateLimited], input.recoveryStates[anyRateLimited], entry)
       }
-      if (input.backends.isEmpty() && active == null) {
-        return DiagnosticCatalog.byReason(DiagnosticReason.BackendUnavailable) to
-          DiagnosticAction.OpenBackendSettings
+      if (active != null) {
+        val activeRecovery = input.recoveryStates[active]
+        val entry = DiagnosticMapper.fromBackendState(input.backends[active], activeRecovery)
+        return entry to actionForBackend(input.backends[active], activeRecovery, entry)
       }
-      if (input.backends.values.none { it == Readiness.Ready }) {
+      val anyUnavailable = PRIORITY_BACKENDS.firstOrNull { id ->
+        input.backends[id] is Readiness.Unavailable
+      }
+      if (anyUnavailable != null && input.backends.values.none { it == Readiness.Ready }) {
+        val entry = DiagnosticMapper.fromBackendState(
+          input.backends[anyUnavailable],
+          input.recoveryStates[anyUnavailable],
+        )
+        return entry to actionForBackend(input.backends[anyUnavailable], input.recoveryStates[anyUnavailable], entry)
+      }
+      if (input.serviceRunning || input.backends.isEmpty() || input.backends.values.none { it == Readiness.Ready }) {
         return DiagnosticCatalog.byReason(DiagnosticReason.BackendUnavailable) to
           DiagnosticAction.OpenBackendSettings
       }
@@ -201,10 +217,14 @@ object DiagnosticEvaluator {
     }
     val readiness = input.backends[lockedId]
     val recovery = input.recoveryStates[lockedId]
-    val recoveryClear =
-      recovery == null || recovery is BackendRecoveryState.Idle || recovery is BackendRecoveryState.Recovered
-    if (readiness == Readiness.Ready && recoveryClear) {
+    val recoveryClear = isRecoveryClear(recovery)
+    val connectedIfRunning = !input.serviceRunning || input.activeBackend == lockedId
+    if (readiness == Readiness.Ready && recoveryClear && connectedIfRunning) {
       return null
+    }
+    if (readiness == Readiness.Ready && recoveryClear) {
+      return DiagnosticCatalog.byReason(DiagnosticReason.BackendUnavailable) to
+        DiagnosticAction.OpenBackendSettings
     }
     val entry = DiagnosticMapper.fromBackendState(readiness, recovery)
     return entry to actionForBackend(readiness, recovery, entry)
@@ -243,8 +263,7 @@ object DiagnosticEvaluator {
     readiness: Readiness?,
     recovery: BackendRecoveryState?,
   ): DiagnosticCheckItem {
-    val recoveryClear =
-      recovery == null || recovery is BackendRecoveryState.Idle || recovery is BackendRecoveryState.Recovered
+    val recoveryClear = isRecoveryClear(recovery)
     if (readiness == Readiness.Ready && recoveryClear) {
       return DiagnosticCheckItem(checkId, DiagnosticNature.Success, DiagnosticReason.NormalExtended)
     }

@@ -200,4 +200,71 @@ class DiagnosticEvaluatorTest {
     assertEquals(DiagnosticReason.GateCameraBusy, cameraBusy.primary.reason)
     assertFalse(cameraBusy.primary.isFault)
   }
+
+  @Test
+  fun runningServiceWithoutActiveBackendNeverReportsNormalEvenWhenProbeStaleOrNoLastRecord() {
+    // 复现 Auto 模式下 activeBackend 为 null、lastRecord 为 null 且探针残留 LSPosed Ready + Unrecoverable(register_denied) 的场景。
+    val staleProbeAutoReport = DiagnosticEvaluator.evaluate(
+      healthyInput(lastRecord = null).copy(
+        activeBackend = null,
+        backends = mapOf(
+          BackendId.Lsposed to Readiness.Ready,
+          BackendId.Shizuku to Readiness.NeedsSetup(SetupStep.GrantShizukuPermission),
+          BackendId.Accessibility to Readiness.NeedsSetup(SetupStep.EnableAccessibilityService),
+        ),
+        recoveryStates = mapOf(
+          BackendId.Lsposed to BackendRecoveryState.Unrecoverable(SetupStep.Reboot, "register_denied"),
+        ),
+      ),
+    )
+    assertEquals(DiagnosticReason.BackendUnavailable, staleProbeAutoReport.primary.reason)
+    assertEquals(DiagnosticNature.ActionableBlock, staleProbeAutoReport.primary.nature)
+    assertEquals(DiagnosticAction.OpenBackendSettings, staleProbeAutoReport.primaryAction)
+    val staleActiveCheck = staleProbeAutoReport.checks.first { it.id == DiagnosticCheckId.ActiveBackend }
+    assertTrue(staleActiveCheck.nature != DiagnosticNature.Success)
+
+    // Auto 模式下所有后端均为 NeedsSetup 且 activeBackend 为 null、lastRecord 为 null。
+    val allNeedsSetupReport = DiagnosticEvaluator.evaluate(
+      healthyInput(lastRecord = null).copy(
+        activeBackend = null,
+        backends = mapOf(
+          BackendId.Lsposed to Readiness.NeedsSetup(SetupStep.Reboot),
+          BackendId.Shizuku to Readiness.NeedsSetup(SetupStep.GrantShizukuPermission),
+          BackendId.Accessibility to Readiness.NeedsSetup(SetupStep.EnableAccessibilityService),
+        ),
+        recoveryStates = mapOf(
+          BackendId.Lsposed to BackendRecoveryState.Unrecoverable(SetupStep.Reboot, "register_denied"),
+        ),
+      ),
+    )
+    assertEquals(DiagnosticReason.BackendUnavailable, allNeedsSetupReport.primary.reason)
+    assertEquals(
+      DiagnosticNature.ActionableBlock,
+      allNeedsSetupReport.checks.first { it.id == DiagnosticCheckId.ActiveBackend }.nature,
+    )
+
+    // 锁定后端模式下服务运行但 activeBackend 为 null，即使探针显示 Ready 也不能报运行正常。
+    val lockedUnconnectedReport = DiagnosticEvaluator.evaluate(
+      healthyInput(
+        config = GazeConfig(
+          enabled = true,
+          backendLock = BackendLock.Shizuku,
+          whitelistPackages = setOf("example.reader"),
+        ),
+        lastRecord = null,
+      ).copy(
+        activeBackend = null,
+        backends = mapOf(
+          BackendId.Lsposed to Readiness.NeedsSetup(SetupStep.InstallFramework),
+          BackendId.Shizuku to Readiness.Ready,
+          BackendId.Accessibility to Readiness.NeedsSetup(SetupStep.EnableAccessibilityService),
+        ),
+      ),
+    )
+    assertEquals(DiagnosticReason.BackendUnavailable, lockedUnconnectedReport.primary.reason)
+    assertTrue(
+      lockedUnconnectedReport.checks.first { it.id == DiagnosticCheckId.ActiveBackend }.nature !=
+        DiagnosticNature.Success,
+    )
+  }
 }

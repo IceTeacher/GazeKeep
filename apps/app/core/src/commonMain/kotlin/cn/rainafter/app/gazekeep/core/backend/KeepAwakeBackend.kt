@@ -23,6 +23,9 @@ interface KeepAwakeBackend {
 
   /** 主动解除限频或冷却状态并尝试恢复；不支持或无需恢复时返回 false。 */
   fun retryRecovery(): Boolean = false
+
+  /** 权限或前置条件变化后重新探测就绪并尝试附着，不计入掉线重连恢复统计；无需动作时返回 false。 */
+  fun recheckReadiness(): Boolean = false
 }
 
 sealed interface ExtendToken {
