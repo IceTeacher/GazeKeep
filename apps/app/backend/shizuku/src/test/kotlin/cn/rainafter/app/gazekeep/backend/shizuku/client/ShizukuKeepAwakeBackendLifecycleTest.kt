@@ -3,7 +3,9 @@ package cn.rainafter.app.gazekeep.backend.shizuku.client
 import cn.rainafter.app.gazekeep.backend.shizuku.protocol.IGazeKeepShell
 import cn.rainafter.app.gazekeep.backend.shizuku.protocol.PowerSnapshot
 import cn.rainafter.app.gazekeep.backend.shizuku.restore.PendingRestore
+import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState
 import cn.rainafter.app.gazekeep.core.model.Readiness
+import cn.rainafter.app.gazekeep.core.model.SetupStep
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -44,13 +46,19 @@ class ShizukuKeepAwakeBackendLifecycleTest {
     val events = mutableListOf<String>()
     private val bindings = mutableMapOf<String, Binding>()
     private val activeListeners = mutableListOf<() -> Unit>()
+    private val permissionListeners = mutableListOf<(Boolean) -> Unit>()
 
     override fun pingBinder(): Boolean = binderAlive
     override fun isPreV11(): Boolean = false
     override fun hasPermission(): Boolean = granted
 
-    override fun addListeners(onBinderReceived: () -> Unit, onBinderDead: () -> Unit): ShizukuBridge.ListenerHandle {
+    override fun addListeners(
+      onBinderReceived: () -> Unit,
+      onBinderDead: () -> Unit,
+      onPermissionResult: (Boolean) -> Unit,
+    ): ShizukuBridge.ListenerHandle {
       activeListeners.add(onBinderReceived)
+      permissionListeners.add(onPermissionResult)
       if (binderAlive) onBinderReceived()
       return FakeHandle()
     }
@@ -69,6 +77,15 @@ class ShizukuKeepAwakeBackendLifecycleTest {
 
     fun deliverConnected(tag: String, shell: IGazeKeepShell? = FakeShell()) {
       bindings[tag]?.onConnected?.invoke(shell)
+    }
+
+    fun deliverDisconnected(tag: String) {
+      bindings[tag]?.onDisconnected?.invoke()
+    }
+
+    fun deliverPermissionResult(isGranted: Boolean) {
+      granted = isGranted
+      permissionListeners.forEach { it(isGranted) }
     }
 
     fun boundTags(): Set<String> = bindings.keys.toSet()
@@ -302,6 +319,94 @@ class ShizukuKeepAwakeBackendLifecycleTest {
     assertTrue(shizuku.retryRecovery())
     runCurrent()
     assertEquals(Readiness.Ready, shizuku.readiness.value)
+    shizuku.detach()
+  }
+
+  @Test
+  fun permissionGrantCallbackTriggersImmediateBindWithoutFalseRecovered() = runTest {
+    val bridge = RecordingBridge().apply { granted = false }
+    val lifecycle = ShizukuLifecycleCoordinator()
+    val shizuku = backend(this, bridge, lifecycle)
+
+    shizuku.attach()
+    runCurrent()
+    assertEquals(Readiness.NeedsSetup(SetupStep.GrantShizukuPermission), shizuku.readiness.value)
+    assertTrue(bridge.boundTags().isEmpty())
+
+    bridge.deliverPermissionResult(true)
+    runCurrent()
+    val tag = bridge.boundTags().single()
+    assertEquals(listOf("bind:$tag"), bridge.events)
+
+    bridge.deliverConnected(tag, FakeShell())
+    runCurrent()
+    assertEquals(Readiness.Ready, shizuku.readiness.value)
+    assertEquals(BackendRecoveryState.Idle, shizuku.recoveryState.value)
+    shizuku.detach()
+  }
+
+  @Test
+  fun recheckReadinessBindsAfterExternalPermissionGrant() = runTest {
+    val bridge = RecordingBridge().apply { granted = false }
+    val lifecycle = ShizukuLifecycleCoordinator()
+    val shizuku = backend(this, bridge, lifecycle)
+
+    shizuku.attach()
+    runCurrent()
+    assertEquals(Readiness.NeedsSetup(SetupStep.GrantShizukuPermission), shizuku.readiness.value)
+    assertTrue(bridge.boundTags().isEmpty())
+
+    bridge.granted = true
+    assertTrue(shizuku.recheckReadiness())
+    runCurrent()
+    val tag = bridge.boundTags().single()
+    assertEquals(listOf("bind:$tag"), bridge.events)
+
+    bridge.deliverConnected(tag, FakeShell())
+    runCurrent()
+    assertEquals(Readiness.Ready, shizuku.readiness.value)
+    assertEquals(BackendRecoveryState.Idle, shizuku.recoveryState.value)
+    shizuku.detach()
+  }
+
+  @Test
+  fun initialStickyBinderAttachDoesNotEmitFalseRecovered() = runTest {
+    val bridge = RecordingBridge()
+    val lifecycle = ShizukuLifecycleCoordinator()
+    val shizuku = backend(this, bridge, lifecycle)
+
+    shizuku.attach()
+    runCurrent()
+    val tag = bridge.boundTags().single()
+    bridge.deliverConnected(tag, FakeShell())
+    runCurrent()
+    assertEquals(Readiness.Ready, shizuku.readiness.value)
+    assertEquals(BackendRecoveryState.Idle, shizuku.recoveryState.value)
+    shizuku.detach()
+  }
+
+  @Test
+  fun losingPermissionDuringReconnectCancelsReconnectingState() = runTest {
+    val bridge = RecordingBridge()
+    val lifecycle = ShizukuLifecycleCoordinator()
+    val shizuku = backend(this, bridge, lifecycle)
+
+    shizuku.attach()
+    runCurrent()
+    val tag = bridge.boundTags().single()
+    bridge.deliverConnected(tag, FakeShell())
+    runCurrent()
+    assertEquals(Readiness.Ready, shizuku.readiness.value)
+
+    bridge.deliverDisconnected(tag)
+    runCurrent()
+    assertIs<BackendRecoveryState.Reconnecting>(shizuku.recoveryState.value)
+
+    bridge.granted = false
+    advanceTimeBy(1_000L)
+    runCurrent()
+    assertEquals(Readiness.NeedsSetup(SetupStep.GrantShizukuPermission), shizuku.readiness.value)
+    assertEquals(BackendRecoveryState.Idle, shizuku.recoveryState.value)
     shizuku.detach()
   }
 }

@@ -21,7 +21,11 @@ internal interface ShizukuBridge {
   fun pingBinder(): Boolean
   fun isPreV11(): Boolean
   fun hasPermission(): Boolean
-  fun addListeners(onBinderReceived: () -> Unit, onBinderDead: () -> Unit): ListenerHandle
+  fun addListeners(
+    onBinderReceived: () -> Unit,
+    onBinderDead: () -> Unit,
+    onPermissionResult: (Boolean) -> Unit = {},
+  ): ListenerHandle
   fun removeListeners(handle: ListenerHandle)
   fun bindUserService(tag: String, onConnected: (IGazeKeepShell?) -> Unit, onDisconnected: () -> Unit)
   fun unbindUserService(tag: String, remove: Boolean)
@@ -57,8 +61,11 @@ internal class ShizukuLifecycleCoordinator {
 
 internal class AndroidShizukuBridge(private val context: Context, private val userServiceVersion: Int) :
   ShizukuBridge {
-  private data class Handle(val received: Shizuku.OnBinderReceivedListener, val dead: Shizuku.OnBinderDeadListener) :
-    ShizukuBridge.ListenerHandle
+  private data class Handle(
+    val received: Shizuku.OnBinderReceivedListener,
+    val dead: Shizuku.OnBinderDeadListener,
+    val permission: Shizuku.OnRequestPermissionResultListener,
+  ) : ShizukuBridge.ListenerHandle
 
   private val connections = ConcurrentHashMap<String, ServiceConnection>()
 
@@ -68,18 +75,27 @@ internal class AndroidShizukuBridge(private val context: Context, private val us
 
   override fun hasPermission(): Boolean = Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
 
-  override fun addListeners(onBinderReceived: () -> Unit, onBinderDead: () -> Unit): ShizukuBridge.ListenerHandle {
+  override fun addListeners(
+    onBinderReceived: () -> Unit,
+    onBinderDead: () -> Unit,
+    onPermissionResult: (Boolean) -> Unit,
+  ): ShizukuBridge.ListenerHandle {
     val received = Shizuku.OnBinderReceivedListener { onBinderReceived() }
     val dead = Shizuku.OnBinderDeadListener { onBinderDead() }
+    val permission = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
+      onPermissionResult(grantResult == PackageManager.PERMISSION_GRANTED)
+    }
     Shizuku.addBinderReceivedListenerSticky(received)
     Shizuku.addBinderDeadListener(dead)
-    return Handle(received, dead)
+    Shizuku.addRequestPermissionResultListener(permission)
+    return Handle(received, dead, permission)
   }
 
   override fun removeListeners(handle: ShizukuBridge.ListenerHandle) {
     val typed = handle as? Handle ?: return
     Shizuku.removeBinderReceivedListener(typed.received)
     Shizuku.removeBinderDeadListener(typed.dead)
+    Shizuku.removeRequestPermissionResultListener(typed.permission)
   }
 
   override fun bindUserService(tag: String, onConnected: (IGazeKeepShell?) -> Unit, onDisconnected: () -> Unit) {
