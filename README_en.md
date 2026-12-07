@@ -47,11 +47,13 @@ Plenty of still-useful older phones, budget phones, spare tablets, and devices r
 
 > 💡 For a high-fidelity, interactive preview of the UI and features, visit the [official website](https://gazekeep.rainafter.cn).
 
-|                                                   Home Status                                                   |                                                  Settings                                                  |
-| :-------------------------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------------------: |
-|     <img src="docs/assets/screenshot-home-en.png" width="320" alt="Home status and environment overview" />     | <img src="docs/assets/screenshot-settings-en.png" width="320" alt="Detection and protection parameters" /> |
-|                                                  **Backends**                                                   |                                                **App List**                                                |
-| <img src="docs/assets/screenshot-backend-en.png" width="320" alt="Three working backends and auto selection" /> |   <img src="docs/assets/screenshot-apps-en.png" width="320" alt="Included and excluded app selection" />   |
+|                                                      Home Status                                                      |                                                   Settings                                                    |
+| :-------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------: |
+|        <img src="docs/assets/screenshot-home-en.png" width="320" alt="Home status and environment overview" />        |  <img src="docs/assets/screenshot-settings-en.png" width="320" alt="Detection and protection parameters" />   |
+|                                                     **Backends**                                                      |                                                 **App List**                                                  |
+|    <img src="docs/assets/screenshot-backend-en.png" width="320" alt="Three working backends and auto selection" />    |    <img src="docs/assets/screenshot-apps-en.png" width="320" alt="Included and excluded app selection" />     |
+|                                                    **Diagnostics**                                                    |                                                  **Privacy**                                                  |
+| <img src="docs/assets/screenshot-diagnostics-en.png" width="320" alt="Diagnostics, environment and backend checks" /> | <img src="docs/assets/screenshot-privacy-en.png" width="320" alt="Privacy statement and safety boundaries" /> |
 
 ## Download & Installation
 

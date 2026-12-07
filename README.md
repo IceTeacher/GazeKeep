@@ -47,11 +47,13 @@
 
 > 💡 建议前往本应用的[官方网站](https://gazekeep.rainafter.cn)，进行高保真、可交互的界面预览和功能体验。
 
-|                                         主页状态                                          |                                        参数设置                                        |
-| :---------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------: |
-|  <img src="docs/assets/screenshot-home.png" width="320" alt="主页运行状态与环境概览" />   | <img src="docs/assets/screenshot-settings.png" width="320" alt="检测与保护参数设置" /> |
-|                                       **工作后端**                                        |                                      **应用列表**                                      |
-| <img src="docs/assets/screenshot-backend.png" width="320" alt="三种工作后端与自动选择" /> | <img src="docs/assets/screenshot-apps.png" width="320" alt="白名单与黑名单应用选择" /> |
+|                                                  主页状态                                                  |                                        参数设置                                        |
+| :--------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------: |
+| <img src="docs/assets/screenshot-home.png" width="320" alt="主页运行状态与环境概览（三个后端均已就绪）" /> | <img src="docs/assets/screenshot-settings.png" width="320" alt="检测与保护参数设置" /> |
+|                                                **工作后端**                                                |                                      **应用列表**                                      |
+|         <img src="docs/assets/screenshot-backend.png" width="320" alt="三种工作后端与自动选择" />          | <img src="docs/assets/screenshot-apps.png" width="320" alt="白名单与黑名单应用选择" /> |
+|                                                **运行诊断**                                                |                                      **隐私声明**                                      |
+|      <img src="docs/assets/screenshot-diagnostics.png" width="320" alt="运行诊断与环境、后端检查" />       | <img src="docs/assets/screenshot-privacy.png" width="320" alt="隐私声明与安全边界" />  |
 
 ## 下载与安装
 
