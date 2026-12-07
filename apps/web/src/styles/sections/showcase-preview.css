@@ -126,9 +126,9 @@
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 92px;
-  height: 92px;
-  transform: translate(12px, 14px);
+  width: 104px;
+  height: 104px;
+  transform: translate(20px, 24px);
   color: var(--preview-accent);
   pointer-events: none;
 }
