@@ -110,7 +110,7 @@
    - `web-preview` / `web-production`：待以上全部门禁通过后下载 `web-dist`，经 `package:edgeone` 隔离环境变量打包后通过 `edgeone makers deploy` 直传（含最多 3 次重试）并执行 `check-web-deploy.ts` 线上冒烟。
 2. **`release.yml`**（仅 `v*.*.*` tag 触发）：
    - `gate`：无安装直跑校验 `tag == v<versionName>`、提交位于 `main`、`docs/CHANGELOG.md` 与 `docs/CHANGELOG.en.md` 包含该版本非空章节，并等待 `main` 上同一提交的 `pipeline.yml` 成功。
-   - `release-apk`：在受保护的 `release` 环境中注入正式签名密钥库（RSA 4096 `CN=GazeKeep`，SHA-256 指纹 `bbf8c24ed81ccf9856f290598a328e6046eff3a31c934423b4f51fe47514d94f`），构建 R8 压缩的四架构 Release APK（`arm64-v8a`、`armeabi-v7a`、`x86_64`、`universal`），并发执行各包原生 ZIP 解析 `verify:apk` 与 `apksigner` 指纹校验，提取 `docs/CHANGELOG.md` 对应版本章节并追加生成的「`## 安装包`」表格，发布为 GitHub Pre-release。
+   - `release-apk`：在受保护的 `release` 环境中注入正式签名密钥库（RSA 4096 `CN=GazeKeep`，SHA-256 指纹 `bbf8c24ed81ccf9856f290598a328e6046eff3a31c934423b4f51fe47514d94f`），构建 R8 压缩的四架构 Release APK（`arm64-v8a`、`armeabi-v7a`、`x86_64`、`universal`），并发执行各包原生 ZIP 解析 `verify:apk` 与 `apksigner` 指纹校验，先中文后英文提取 `docs/CHANGELOG.md` 与 `docs/CHANGELOG.en.md` 对应版本章节并追加双语「`## 安装包 / Packages`」说明与表格，发布为 GitHub Pre-release。
 3. **`lsposed-repo.yml`**（GitHub Release 转为正式版 `released` 或手动指定正式版 tag 触发）：
    - 下载四个 APK 重新核对 SHA-256 与签名指纹，将 `apps/app/distribution/lsposed/{SCOPE,SOURCE_URL,SUMMARY}` 与由根 `README.md` 转换绝对链接生成的 `README.md` 推送至 `Xposed-Modules-Repo/cn.rainafter.app.gazekeep`，并以 `<versionCode>-<versionName>` 创建模块 Release（显式 `--draft=false` 触发官方 bot 索引）。
 

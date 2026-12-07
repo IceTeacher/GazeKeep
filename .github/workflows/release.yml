@@ -195,7 +195,7 @@ jobs:
           done
           table="$RUNNER_TEMP/apk-table.md"
           {
-            echo "| APK | ABI | 大小 | SHA-256 |"
+            echo "| APK | ABI | 大小 / Size | SHA-256 |"
             echo "| --- | --- | --- | --- |"
             printf '%s\n' "${rows[@]}"
           } >"$table"
@@ -220,7 +220,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       # 设备验收未完成前只发预发布；转正式版由维护者在 GitHub 上手动操作。
-      # 正文只含发布说明的「更新日志」「启用步骤」与此处生成的「安装包」；证书与提交见 Step summary，验收记录在任务清单。
+      # 正文先展示中文（「更新日志」「启用步骤」），再展示英文（「Changelog」「Setup」），最后附双语「安装包 / Packages」与校验表；证书与提交见 Step summary，验收记录在任务清单。
       - name: Publish GitHub pre-release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -233,9 +233,13 @@ jobs:
           {
             cat "$NOTES"
             echo
-            echo "## 安装包"
+            echo "---"
+            echo
+            echo "## 安装包 / Packages"
             echo
             echo "多数手机选择 \`arm64-v8a\`；较旧的 32 位手机选择 \`armeabi-v7a\`；不确定设备架构时选择体积较大的 \`universal\`。各包签名与版本相同，可互相覆盖安装。"
+            echo
+            echo "For most modern phones, choose \`arm64-v8a\`. For legacy 32-bit devices, choose \`armeabi-v7a\`. If you are unsure, choose the larger \`universal\` build. All APKs share the same signature and version code and can be installed over one another."
             echo
             cat "$TABLE"
           } >"$body"
