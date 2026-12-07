@@ -32,10 +32,16 @@ private class FakePowerBridge(
   var register: Int = BridgeProtocol.RESULT_OK,
   var extend: Int = BridgeProtocol.RESULT_OK,
   var failure: Throwable? = null,
+  var deathRegistrationFailure: Throwable? = null,
 ) : Binder() {
   val codes = mutableListOf<Int>()
   val extendedSeqs = mutableListOf<Long>()
   var client: IGazeKeepClient? = null
+
+  override fun linkToDeath(recipient: IBinder.DeathRecipient, flags: Int) {
+    deathRegistrationFailure?.let { throw it }
+    super.linkToDeath(recipient, flags)
+  }
 
   override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
     codes += code
@@ -107,6 +113,18 @@ class LsposedKeepAwakeBackendTest {
     val backend = backend(FakePowerBridge(register = BridgeProtocol.RESULT_DENIED))
     backend.attach()
     assertEquals(Readiness.NeedsSetup(SetupStep.Reboot), backend.readiness.value)
+  }
+
+  @Test
+  fun deathRecipientRegistrationFailureDoesNotPublishReady() = runTest {
+    val backend = backend(FakePowerBridge(deathRegistrationFailure = RemoteException("cannot link death")))
+    backend.attach()
+
+    assertEquals(Readiness.Unavailable("lsposed death recipient unavailable"), backend.readiness.value)
+    assertIs<cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState.Reconnecting>(
+      backend.recoveryState.value,
+    )
+    backend.detach()
   }
 
   @Test

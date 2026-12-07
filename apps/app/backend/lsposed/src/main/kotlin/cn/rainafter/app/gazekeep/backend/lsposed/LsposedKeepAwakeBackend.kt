@@ -158,14 +158,21 @@ class LsposedKeepAwakeBackend internal constructor(
             false
           } else {
             unlinkDeathRecipientLocked()
-            attachDeathRecipientLocked(power)
-            binder = power
-            callback = client
-            true
+            if (!attachDeathRecipientLocked(power)) {
+              false
+            } else {
+              binder = power
+              callback = client
+              true
+            }
           }
         }
         if (!committed) {
           transact(power, BridgeProtocol.TX_UNREGISTER)
+          if (synchronized(stateLock) { attached && !detaching }) {
+            _readiness.value = Readiness.Unavailable("lsposed death recipient unavailable")
+            scheduleReconnect("death_recipient_unavailable")
+          }
           return false
         }
         _readiness.value = Readiness.Ready
@@ -242,10 +249,15 @@ class LsposedKeepAwakeBackend internal constructor(
     _recoveryState.value = nextState
   }
 
-  private fun attachDeathRecipientLocked(power: IBinder) {
+  private fun attachDeathRecipientLocked(power: IBinder): Boolean {
     val recipient = IBinder.DeathRecipient { handleBinderDied(power) }
-    deathRecipient = recipient
-    runCatching { power.linkToDeath(recipient, 0) }
+    return try {
+      power.linkToDeath(recipient, 0)
+      deathRecipient = recipient
+      true
+    } catch (_: Throwable) {
+      false
+    }
   }
 
   private fun unlinkDeathRecipientLocked() {
