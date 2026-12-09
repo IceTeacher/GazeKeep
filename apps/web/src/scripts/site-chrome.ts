@@ -14,13 +14,21 @@ export function initSiteChrome(listen: Listen, onRetry?: () => void) {
     }) as EventListener);
   }
 
-  document.querySelectorAll<HTMLButtonElement>(".faq-trigger").forEach((button) =>
-    listen(button, "click", () => {
-      const open = button.getAttribute("aria-expanded") !== "true";
+  for (const button of document.querySelectorAll<HTMLButtonElement>(".faq-trigger")) {
+    const answer = document.getElementById(button.getAttribute("aria-controls")!)!;
+    const setOpen = (open: boolean) => {
       button.setAttribute("aria-expanded", String(open));
-      document.getElementById(button.getAttribute("aria-controls")!)!.inert = !open;
-    }),
-  );
+      answer.inert = !open;
+    };
+    listen(button, "click", () => setOpen(button.getAttribute("aria-expanded") !== "true"));
+    if (button.closest("#faq-backends")) {
+      const openLinkedAnswer = () => {
+        if (location.hash === "#faq-backends") setOpen(true);
+      };
+      listen(window, "hashchange", openLinkedAnswer);
+      openLinkedAnswer();
+    }
+  }
 
   const menu = document.querySelector<HTMLButtonElement>("#menu-toggle")!;
   const nav = document.querySelector<HTMLElement>(".nav-wrap")!;

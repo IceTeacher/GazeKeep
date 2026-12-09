@@ -22,7 +22,7 @@ const { content: c } = Astro.props;
   <div class="compat-section-head">
     <h2 id="compat-devices-title">{c.compatibility.devicesTitle}</h2>
     <p>{c.compatibility.devicesSubtitle}</p>
-    <a class="roadmap-inline-link" href={`/${c.locale}/#faq-backends`}>
+    <a id="compat-backends-title" class="roadmap-inline-link" href={`/${c.locale}/#faq-backends`}>
       {c.compatibility.backendGuide}
       <ArrowUpRight size={15} aria-hidden="true" />
     </a>

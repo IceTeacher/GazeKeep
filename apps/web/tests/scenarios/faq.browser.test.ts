@@ -49,3 +49,21 @@ test("常见问题支持展开收起、分段换行并在原地切换语言时�
   expect(requirements.querySelector("dt")!.textContent).toBe("Prerequisites");
   expect(requirements.querySelector("dd")!.textContent).toContain("Wireless Debugging");
 });
+
+test("跳转到后端选型锚点会展开能力对比，仍可手动收起", async () => {
+  await page.viewport(390, 844);
+  site = await mountWebsite("zh");
+
+  const comparison = document.querySelector<HTMLElement>("#faq-backends")!;
+  const trigger = comparison.querySelector<HTMLButtonElement>(".faq-trigger")!;
+  const answer = comparison.querySelector<HTMLElement>(".faq-answer")!;
+  expect(answer.inert).toBe(true);
+
+  location.hash = "faq-backends";
+  await expect.poll(() => trigger.getAttribute("aria-expanded")).toBe("true");
+  expect(answer.inert).toBe(false);
+
+  trigger.click();
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  expect(answer.inert).toBe(true);
+});
