@@ -378,7 +378,7 @@ export function initLocaleSwitch(options: {
         },
       });
     } catch {
-      location.href = resolveLocalePath(next, options.page);
+      location.href = resolveLocalePath(next, options.page, location.hash);
     } finally {
       switching = false;
     }
