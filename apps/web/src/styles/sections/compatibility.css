@@ -131,6 +131,15 @@
   background: var(--accent);
   border-radius: 50px;
 }
+@media (forced-colors: active) {
+  .compat-filter-pill[aria-pressed="true"] {
+    color: HighlightText;
+  }
+  .compat-filter-pill[aria-pressed="true"]::before {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}
 .compat-count {
   font-size: 14px;
   color: var(--muted);
