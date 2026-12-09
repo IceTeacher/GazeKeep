@@ -104,8 +104,9 @@
   gap: 4px;
 }
 .compat-filter-pill {
+  min-width: 68px;
   min-height: 44px;
-  padding: 4px 11px;
+  padding: 4px 14px;
   border: 0;
   background: transparent;
   border-radius: 8px;
@@ -117,8 +118,18 @@
   background: var(--panel-hover);
 }
 .compat-filter-pill[aria-pressed="true"] {
-  background: var(--accent);
+  position: relative;
+  isolation: isolate;
+  background: transparent;
   color: var(--accent-ink);
+}
+.compat-filter-pill[aria-pressed="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 8px 0;
+  z-index: -1;
+  background: var(--accent);
+  border-radius: 50px;
 }
 .compat-count {
   font-size: 14px;
