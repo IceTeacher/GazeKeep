@@ -208,7 +208,7 @@ export const en = {
     plannedTitle: "Up next",
     plannedIntro:
       "The next round focuses on testing more devices and browsers. Progress depends on available hardware.",
-    releaseNotes: "Read the v1.2.0 release notes",
+    releaseNotes: "Read the {version} release notes",
     historyTitle: "Earlier milestones",
     allReleases: "View all release notes",
     featured: {

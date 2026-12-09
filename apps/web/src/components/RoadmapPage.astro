@@ -22,6 +22,7 @@ interface Props {
 const { content: c } = Astro.props;
 const r = c.roadmap;
 const isZh = c.locale === "zh";
+const featuredVersion = "v1.2.0";
 ---
 
 <BaseLayout content={c} page="compatibility">
@@ -54,10 +55,12 @@ const isZh = c.locale === "zh";
     <section id="released" class="roadmap-release" aria-labelledby="roadmap-release-title">
       <div class="roadmap-release-copy">
         <h2 id="roadmap-release-title">{r.featured.title}</h2>
-        <p class="roadmap-release-version">{r.releasedTitle} / v1.2.0</p>
+        <p class="roadmap-release-version">
+          {r.releasedTitle} / {featuredVersion}
+        </p>
         <p>{r.featured.text}</p>
-        <a class="roadmap-release-link" href={`/${c.locale}/changelog/#v1.2.0`}>
-          {r.releaseNotes}
+        <a class="roadmap-release-link" href={`/${c.locale}/changelog/#${featuredVersion}`}>
+          {r.releaseNotes.replace("{version}", featuredVersion)}
           <ArrowUpRight aria-hidden="true" size={17} />
         </a>
       </div>

@@ -182,7 +182,7 @@ export const zh = {
     releasedTitle: "已发布",
     plannedTitle: "下一步",
     plannedIntro: "近期工作集中在真机覆盖与跨端验证，进度随设备和测试条件更新。",
-    releaseNotes: "查看 v1.2.0 更新日志",
+    releaseNotes: "查看 {version} 更新日志",
     historyTitle: "过往里程碑",
     allReleases: "查看全部更新日志",
     featured: {
