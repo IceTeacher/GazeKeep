@@ -129,6 +129,12 @@ export const en = {
   },
   faq: {
     title: "A few things to know.",
+    backendLabels: {
+      tier: "Integration tier",
+      requirements: "Prerequisites",
+      strengths: "Strengths",
+      limitations: "Limitations",
+    },
     items: [
       {
         question: "Is the camera always on? Does it drain battery, and can I hide the green dot?",
@@ -142,8 +148,9 @@ export const en = {
       },
       {
         question: "How do I choose between LSPosed, Shizuku and Accessibility?",
+        compareBackends: true,
         answer:
-          "Automatic mode picks the first ready backend in this order: LSPosed → Shizuku → Accessibility. Locking a specific backend disables silent fallback and sends an alert if it disconnects:\n• LSPosed (Root): Hooks system timeout timing directly with the lowest overhead and supports hiding the camera green dot. Enable the System Framework scope and reboot—also required after updating GazeKeep (API 100 is unsupported).\n• Shizuku (No root): Start Shizuku via wireless debugging or ADB and authorize GazeKeep. More stable than Accessibility with accurate foreground detection, though Shizuku must be restarted after a phone reboot.\n• Accessibility (Zero setup): Enable in system settings—ideal for spare phones or tablets. Due to system window-event limits, full-screen pages without a launcher entry may keep the previous app's package name; use Shizuku or LSPosed if strict app matching matters.",
+          "Auto mode uses the first ready backend in this order: LSPosed, Shizuku, then Accessibility. If a manually selected backend disconnects, the app alerts you and keeps your selection. Use LSPosed or Shizuku if you need exact foreground app matching.",
       },
       {
         question: "Why is the Accessibility toggle grayed out on Android 13 or later?",
@@ -191,21 +198,63 @@ export const en = {
     setupTitle: "Setup steps & tuning tips",
     emptyNotice: "No release notes found yet.",
   },
+  roadmap: {
+    heading: "Roadmap",
+    title: "Roadmap - GazeKeep",
+    description: "See what GazeKeep has shipped, what we plan to work on, and which Android devices have been tested.",
+    intro: "GazeKeep releases and upcoming work for Android.",
+    pageNav: "Roadmap sections",
+    releasedTitle: "Released",
+    plannedTitle: "Up next",
+    plannedIntro:
+      "The next round focuses on testing more devices and browsers. Progress depends on available hardware.",
+    releaseNotes: "Read the {version} release notes",
+    historyTitle: "Earlier milestones",
+    allReleases: "View all release notes",
+    featured: {
+      title: "One-tap diagnostics",
+      text: "See why the last check ran or was skipped, which backends are ready, and what you can do next. Auto mode also handles backend reconnection more reliably.",
+      screenshotAlt: "GazeKeep Diagnostics showing that the last gaze check kept the screen awake.",
+    },
+    planned: [
+      {
+        title: "Test more Android ROMs",
+        text: "Test background behavior, gaze detection, and screen timeout on physical devices running ColorOS, OriginOS, One UI, and stock AOSP.",
+      },
+      {
+        title: "Verify upgrades and long sessions",
+        text: "Test signed APK upgrades and 32-bit devices, then check long reading sessions without ADB, both while charging and after unplugging.",
+      },
+      {
+        title: "Check LSPosed update notices",
+        text: "Verify module search, version details, and update notices in the LSPosed Manager app.",
+      },
+      {
+        title: "Test the website across devices",
+        text: "Check the site on Safari and physical iOS devices, including demo loading and scrolling at 120 Hz and on slow connections.",
+      },
+    ],
+    historyAlt: { settings: "Keep-awake settings and the charging exception", apps: "The included apps screen" },
+    history: [
+      {
+        version: "v1.1.8",
+        title: "Reading while charging",
+        text: "Optionally bypass the keep-awake limit while charging, with the limit restored on unplug. Face-down pause is now configurable.",
+      },
+      {
+        version: "v1.1.7",
+        title: "Local backups and faster checks",
+        text: "Back up settings and app lists offline. After repeated confirmed gaze, a single frame can finish the next check early.",
+      },
+    ],
+  },
   compatibility: {
-    nav: "Compatibility",
-    title: "Compatibility - GazeKeep",
-    description:
-      "Explore verified hardware, emulator partial coverage, theoretical ROM expectations, backend tiers, background policies, and known limits.",
-    kicker: "Verification scope & limits",
-    heading: "Compatibility Matrix",
-    intro:
-      "Clearly distinguishes physical-device verified runs from emulator automation and untested theoretical ROM support.",
-    backHome: "Back to home",
     feedbackCta: "Submit device report / issue",
     feedbackNote:
       "Check Settings → Diagnostics in the app and share your device, ROM version, and backend on GitHub Issues.",
+    backendGuide: "How to choose a backend",
     legendTitle: "Status definitions",
-    devicesTitle: "Device & ROM verification matrix",
+    devicesTitle: "Device testing",
     devicesSubtitle: "Filter by verification tier or backend to inspect confirmed hardware and platform boundaries.",
     filterStatusLabel: "Filter by status",
     filterBackendLabel: "Filter by backend",
@@ -213,22 +262,11 @@ export const en = {
     emptyFilterResult: "No compatibility entries match the active filters. Select All to view the full matrix.",
     visibleCountTemplate: "Showing {n} of {total} entries",
     tableHeaders: {
-      device: "Device / target",
       rom: "ROM / OS",
       android: "Android",
       version: "Tested build",
       backend: "Backend",
       testedAt: "Tested at",
-      status: "Status",
-      notes: "Notes & findings",
-    },
-    backendsTitle: "Backend compatibility & trade-offs",
-    backendsSubtitle: "Auto mode selects LSPosed → Shizuku → Accessibility automatically based on live readiness.",
-    backendLabels: {
-      tier: "Integration tier",
-      requirements: "Prerequisites",
-      strengths: "Strengths",
-      limitations: "Limitations",
     },
     romGuidesTitle: "OEM background policy guide",
     romGuidesSubtitle: "Most unexpected background kills stem from OEM camera or battery freezer policies.",

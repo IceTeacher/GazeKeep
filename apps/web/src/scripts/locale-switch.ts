@@ -1,4 +1,5 @@
 import type { Locale, SiteContent } from "../data/schema.ts";
+import { BACKEND_COMPATIBILITY, pickText } from "../data/compatibility.ts";
 import { sections } from "../data/sections.ts";
 import { site } from "../data/site.config.ts";
 import { clickOrigin, runCircularReveal } from "./reveal-transition.ts";
@@ -88,14 +89,9 @@ export function applyHeadAndChrome(
   const image = new URL(`/og/og-${c.locale}.png`, site.url).href;
   const ogLocale = c.locale === "zh" ? "zh_CN" : "en_US";
   const altOgLocale = other === "zh" ? "zh_CN" : "en_US";
-  const defaultTitle =
-    page === "changelog" ? c.changelog.title : page === "compatibility" ? c.compatibility.title : c.title;
+  const defaultTitle = page === "changelog" ? c.changelog.title : page === "compatibility" ? c.roadmap.title : c.title;
   const defaultDescription =
-    page === "changelog"
-      ? c.changelog.description
-      : page === "compatibility"
-        ? c.compatibility.description
-        : c.description;
+    page === "changelog" ? c.changelog.description : page === "compatibility" ? c.roadmap.description : c.description;
   const pageTitle = customMeta?.title || defaultTitle;
   const pageDescription = customMeta?.description || defaultDescription;
 
@@ -142,8 +138,8 @@ export function applyHeadAndChrome(
   document.querySelectorAll<HTMLAnchorElement>("[data-nav-compatibility]").forEach((a) => {
     a.setAttribute("href", `/${c.locale}/compatibility/`);
     const span = a.querySelector("span");
-    if (span) span.textContent = c.compatibility.nav;
-    else a.textContent = c.compatibility.nav;
+    if (span) span.textContent = c.roadmap.heading;
+    else a.textContent = c.roadmap.heading;
   });
 
   document.querySelectorAll("[data-nav-download] span").forEach((span) => {
@@ -278,6 +274,16 @@ export function applyHomeLocale(c: SiteContent, privacyLines: readonly string[])
       setText(itemEl, ".faq-question", item.question);
       setText(itemEl, ".faq-answer p", item.answer);
     });
+    for (const backend of BACKEND_COMPATIBILITY) {
+      const panel = faq.querySelector(`[data-faq-backend="${backend.id}"]`);
+      if (!panel) continue;
+      setText(panel, "h4", pickText(backend.name, c.locale));
+      for (const field of panel.querySelectorAll<HTMLElement>("[data-backend-field]")) {
+        const key = field.dataset.backendField as keyof typeof c.faq.backendLabels;
+        setText(field, "dt", c.faq.backendLabels[key]);
+        setText(field, "dd", pickText(backend[key], c.locale));
+      }
+    }
   }
 
   const closing = document.querySelector(".closing");
@@ -302,10 +308,13 @@ function captureScrollAnchor() {
   }
   anchor ??= candidates.find((el) => el.getBoundingClientRect().bottom > 0);
   if (!anchor) return { restore: () => window.scrollTo({ top: y, behavior: "instant" }) };
+  const { id } = anchor;
   const beforeTop = anchor.getBoundingClientRect().top;
   return {
     restore() {
-      const delta = anchor.getBoundingClientRect().top - beforeTop;
+      const restored = id ? document.getElementById(id) : anchor;
+      if (!restored?.isConnected) return;
+      const delta = restored.getBoundingClientRect().top - beforeTop;
       if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: "instant" });
     },
   };
@@ -339,7 +348,16 @@ export function initLocaleSwitch(options: {
           const anchor = captureScrollAnchor();
           if (options.page !== "home" && subpageData) {
             const main = document.querySelector("main#main");
-            if (main) main.innerHTML = subpageData.mainHtml;
+            if (main) {
+              const openDisclosures = [...main.querySelectorAll<HTMLDetailsElement>("details[id][open]")].map(
+                (details) => details.id,
+              );
+              main.innerHTML = subpageData.mainHtml;
+              for (const id of openDisclosures) {
+                const details = document.getElementById(id);
+                if (details instanceof HTMLDetailsElement) details.open = true;
+              }
+            }
             applyHeadAndChrome(bundle.content, options.page, {
               title: subpageData.title,
               description: subpageData.description,
@@ -352,7 +370,7 @@ export function initLocaleSwitch(options: {
           window.dispatchEvent(new Event("resize"));
           anchor.restore();
           if (pushHistory) {
-            const nextUrl = resolveLocalePath(next, options.page, options.page === "home" ? location.hash : "");
+            const nextUrl = resolveLocalePath(next, options.page, location.hash);
             if (`${location.pathname}${location.hash}` !== nextUrl) {
               history.pushState({ locale: next }, "", nextUrl);
             }
@@ -360,7 +378,7 @@ export function initLocaleSwitch(options: {
         },
       });
     } catch {
-      location.href = resolveLocalePath(next, options.page);
+      location.href = resolveLocalePath(next, options.page, location.hash);
     } finally {
       switching = false;
     }

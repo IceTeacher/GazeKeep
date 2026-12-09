@@ -8,13 +8,9 @@ interface Props {
 }
 const { content: c, page = "home" } = Astro.props;
 const subPath = page === "changelog" ? "changelog/" : page === "compatibility" ? "compatibility/" : "";
-const pageTitle = page === "changelog" ? c.changelog.title : page === "compatibility" ? c.compatibility.title : c.title;
+const pageTitle = page === "changelog" ? c.changelog.title : page === "compatibility" ? c.roadmap.title : c.title;
 const pageDescription =
-  page === "changelog"
-    ? c.changelog.description
-    : page === "compatibility"
-      ? c.compatibility.description
-      : c.description;
+  page === "changelog" ? c.changelog.description : page === "compatibility" ? c.roadmap.description : c.description;
 const pageUrl = new URL(`/${c.locale}/${subPath}`, site.url).href;
 const image = new URL(`/og/og-${c.locale}.png`, site.url).href;
 const ogLocale = { zh: "zh_CN", en: "en_US" } as const;

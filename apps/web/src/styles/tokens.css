@@ -17,6 +17,10 @@
   --line: #ffffff14;
   --hero-start: #142b29;
   --shadow: #0009;
+  --roadmap-accent: #82c5ae;
+  --roadmap-release-bg: #163b32;
+  --roadmap-release-ink: #f0fbf6;
+  --roadmap-release-muted: #b9ded1;
   /* 首屏 Shader 的底色与染色。 */
   --shader-base: #080d18;
   --shader-tint: #377e68;
@@ -43,6 +47,10 @@
   --line: #172b381a;
   --hero-start: #e3efea;
   --shadow: #24405025;
+  --roadmap-accent: var(--accent);
+  --roadmap-release-bg: #d6eae2;
+  --roadmap-release-ink: #17392f;
+  --roadmap-release-muted: #395d51;
   --shader-base: #f4f7fa;
   --shader-tint: #b4d5c7;
   --phone-screen: #f7f7f7;
