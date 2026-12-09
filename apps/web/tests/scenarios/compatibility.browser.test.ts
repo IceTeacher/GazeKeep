@@ -87,10 +87,13 @@ test("状态与后端筛选联动、空结果提示及中英实时切换保持�
   originalFetch = window.fetch.bind(window);
   window.fetch = (async (input, init) => {
     if (String(input) === "/en/compatibility/") {
-      return new Response(`<html><head><title>Roadmap - GazeKeep</title></head><body>${enCompat.body}</body></html>`, {
-        status: 200,
-        headers: { "content-type": "text/html" },
-      });
+      return new Response(
+        `<html><head><title>${enCompat.meta["og:title"]}</title></head><body>${enCompat.body}</body></html>`,
+        {
+          status: 200,
+          headers: { "content-type": "text/html" },
+        },
+      );
     }
     return originalFetch!(input, init);
   }) as typeof window.fetch;
@@ -102,6 +105,10 @@ test("状态与后端筛选联动、空结果提示及中英实时切换保持�
   expect(document.title).toBe("Roadmap - GazeKeep");
   expect(document.querySelector(".roadmap-hero h1")!.textContent).toBe("Roadmap");
   expect(document.querySelector<HTMLDetailsElement>("#compat-legend-title")!.open).toBe(true);
+  await expect.element(page.getByRole("button", { name: "Unsupported" })).toHaveAttribute("aria-pressed", "true");
+  await expect.element(page.getByRole("button", { name: "LSPosed" })).toHaveAttribute("aria-pressed", "true");
+  expect(document.querySelectorAll("[data-compat-device]:not([hidden])")).toHaveLength(0);
+  expect(document.querySelector<HTMLElement>("[data-compat-empty]")!.hidden).toBe(false);
 
   // 切语言后仍保留筛选状态，再切换状态/后端筛选仍可正常工作。
   const allButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-compat-value="all"]')];
@@ -129,8 +136,11 @@ test("移动端兼容性页面与导航菜单尺寸合规且无横向溢出", as
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
 
   const menuToggle = document.querySelector<HTMLButtonElement>("#menu-toggle")!;
+  const mobileMenu = document.querySelector<HTMLElement>("#mobile-menu")!;
   menuToggle.click();
   await nextFrame();
+  // 等菜单位移结束再测量，避免过渡中的亚像素坐标影响触控高度断言。
+  await Promise.all(mobileMenu.getAnimations().map((animation) => animation.finished));
   const menuLinks = [...document.querySelectorAll<HTMLAnchorElement>(".mobile-menu-links a")];
   expect(menuLinks.length).toBeGreaterThanOrEqual(6);
   const compatMobileLink = menuLinks.find((a) => a.hasAttribute("data-nav-compatibility"))!;
