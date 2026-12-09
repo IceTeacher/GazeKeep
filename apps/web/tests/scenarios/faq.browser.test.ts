@@ -29,6 +29,15 @@ test("常见问题支持展开收起、分段换行并在原地切换语言时�
   expect(firstTrigger.getAttribute("aria-expanded")).toBe("true");
   expect(firstAnswer.inert).toBe(false);
 
+  const comparison = document.querySelector<HTMLElement>("#faq-backends")!;
+  const comparisonTrigger = comparison.querySelector<HTMLButtonElement>(".faq-trigger")!;
+  comparisonTrigger.click();
+  expect(comparisonTrigger.getAttribute("aria-expanded")).toBe("true");
+  expect(comparison.querySelectorAll("[data-faq-backend]")).toHaveLength(3);
+  const requirements = comparison.querySelector('[data-faq-backend="shizuku"] [data-backend-field="requirements"]')!;
+  expect(requirements.querySelector("dt")!.textContent).toBe("前置条件");
+  expect(requirements.querySelector("dd")!.textContent).toContain("无线调试");
+
   await page.getByRole("link", { name: "Switch to English" }).click();
   await expect.poll(() => document.documentElement.lang, { timeout: 5_000 }).toBe("en");
 
@@ -36,4 +45,7 @@ test("常见问题支持展开收起、分段换行并在原地切换语言时�
     expect(item.querySelector(".faq-question")!.textContent).toBe(en.faq.items[index].question);
     expect(item.querySelector(".faq-answer p")!.textContent).toBe(en.faq.items[index].answer);
   });
+  expect(comparisonTrigger.getAttribute("aria-expanded")).toBe("true");
+  expect(requirements.querySelector("dt")!.textContent).toBe("Prerequisites");
+  expect(requirements.querySelector("dd")!.textContent).toContain("Wireless Debugging");
 });

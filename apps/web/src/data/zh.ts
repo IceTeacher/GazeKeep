@@ -105,6 +105,12 @@ export const zh = {
   },
   faq: {
     title: "你可能还想知道。",
+    backendLabels: {
+      tier: "原理层级",
+      requirements: "前置条件",
+      strengths: "主要优势",
+      limitations: "已知限制",
+    },
     items: [
       {
         question: "会一直开着摄像头吗？耗电高吗？右上角的绿点能关掉吗？",
@@ -118,8 +124,9 @@ export const zh = {
       },
       {
         question: "LSPosed、Shizuku 和无障碍三种后端怎么选？各自有什么限制？",
+        compareBackends: true,
         answer:
-          "默认「自动选择」按 LSPosed → Shizuku → 无障碍 的顺序使用首个就绪后端；手动锁定某个后端时，失效后只会发通知提醒，不会静默切换：\n• LSPosed（需要 Root）：直接接入系统电源超时与前台任务，时序最准、开销最低，且支持隐藏相机绿点。请在 LSPosed 管理器勾选「系统框架」作用域并重启系统；每次更新 GazeKeep 后也需重启生效（不支持 API 100）。\n• Shizuku（免 Root）：通过无线调试或电脑 ADB 启动 Shizuku 并授权即可。前台识别准确、稳定性高于无障碍，适合未解锁 Bootloader 的设备；手机重启后需重新启动 Shizuku 服务。\n• 无障碍（零门槛）：直接在系统无障碍设置开启，适合备用机或平板。由于无障碍窗口事件的系统限制，从桌面应用跳入少数无桌面入口的系统全屏页时前台包名可能沿用上一应用。",
+          "自动模式按 LSPosed → Shizuku → 无障碍的顺序使用首个就绪后端。手动选定后端后，如果它失效，应用会通知你并保留当前选择。需要严格匹配前台应用时，选择 LSPosed 或 Shizuku。",
       },
       {
         question: "Android 13 及以上开启「无障碍」时开关是灰色的怎么办？",
@@ -166,19 +173,62 @@ export const zh = {
     setupTitle: "查看启用步骤与参数建议",
     emptyNotice: "当前暂无可展示的更新日志。",
   },
+  roadmap: {
+    heading: "路线图",
+    title: "路线图 - GazeKeep",
+    description: "查看 GazeKeep 已发布的功能、接下来的开发与验证计划，以及 Android 机型实测记录。",
+    intro: "GazeKeep 已发布的注视保亮功能与后续开发计划。",
+    pageNav: "路线图章节",
+    releasedTitle: "已发布",
+    plannedTitle: "下一步",
+    plannedIntro: "近期工作集中在真机覆盖与跨端验证，进度随设备和测试条件更新。",
+    releaseNotes: "查看 v1.2.0 更新日志",
+    historyTitle: "过往里程碑",
+    allReleases: "查看全部更新日志",
+    featured: {
+      title: "一键运行诊断",
+      text: "查看最近检测、跳过原因和后端状态，按诊断建议排查。自动模式也改进了后端断线恢复。",
+      screenshotAlt: "GazeKeep 运行诊断界面，显示最近一次注视检测已延长亮屏。",
+    },
+    planned: [
+      {
+        title: "扩展跨 ROM 真机验证",
+        text: "补测 ColorOS、OriginOS、One UI 和原生 AOSP，核对后台运行、注视保亮和实际熄屏。",
+      },
+      {
+        title: "覆盖升级与长时阅读",
+        text: "验证正式签名包覆盖安装和 32 位真机运行，以及断开 ADB 后的长时阅读、充电与拔线场景。",
+      },
+      {
+        title: "核验 LSPosed 更新提示",
+        text: "在管理器客户端实测模块检索、版本详情和新版本提示。",
+      },
+      {
+        title: "官网跨端体验",
+        text: "在 Safari 和 iOS 真机上验证交互，补测 120 Hz 和弱网下的演示加载与滚动表现。",
+      },
+    ],
+    historyAlt: { settings: "注视保亮设置和充电豁免选项", apps: "白名单应用选择界面" },
+    history: [
+      {
+        version: "v1.1.8",
+        title: "充电阅读与倒扣暂停",
+        text: "可在充电时豁免单次最长保亮限制，拔线后恢复保护。屏幕朝下暂停检测可按需关闭。",
+      },
+      {
+        version: "v1.1.7",
+        title: "配置备份与单帧快判",
+        text: "支持离线备份设置和应用名单。连续确认注视后可用单帧提前完成检测。",
+      },
+    ],
+  },
   compatibility: {
-    nav: "兼容性",
-    title: "兼容性矩阵 - GazeKeep",
-    description: "查看 GazeKeep 在不同 Android 版本、机型 ROM、保亮后端与后台省电策略下的真实测试状态与已知限制。",
-    kicker: "实测口径与支持边界",
-    heading: "兼容性矩阵",
-    intro: "严格区分已真机验证、模拟器/局部实测与尚无真机样本的理论支持场景，不把未测 ROM 虚标为已验证。",
-    backHome: "返回首页",
     feedbackCta: "提交实测报告 / 反馈问题",
     feedbackNote:
       "欢迎在应用「运行诊断」核对状态后附带机型、ROM 版本与所用后端前往 GitHub 反馈，审核通过后补充至实测矩阵。",
+    backendGuide: "三大保亮后端怎么选",
     legendTitle: "五级验证状态说明",
-    devicesTitle: "机型与 ROM 实测矩阵",
+    devicesTitle: "机型与 ROM 实测",
     devicesSubtitle: "按状态或连接方式筛选，核对当前 Android 版本与各定制 ROM 的验证进展。",
     filterStatusLabel: "按验证状态筛选",
     filterBackendLabel: "按保亮后端筛选",
@@ -186,22 +236,11 @@ export const zh = {
     emptyFilterResult: "当前筛选条件下暂无匹配条目，可切换回「全部」查看完整列表。",
     visibleCountTemplate: "当前显示 {n} / {total} 条记录",
     tableHeaders: {
-      device: "机型 / 平台",
       rom: "系统 / ROM",
       android: "Android 版本",
       version: "实测版本",
       backend: "测试后端",
       testedAt: "测试日期",
-      status: "状态",
-      notes: "实测结论与备注",
-    },
-    backendsTitle: "三大保亮后端能力对比",
-    backendsSubtitle: "按设备 Root / ADB 条件灵活选择；自动模式下按 LSPosed → Shizuku → 无障碍顺序优先级接管。",
-    backendLabels: {
-      tier: "原理层级",
-      requirements: "前置条件",
-      strengths: "主要优势",
-      limitations: "已知限制",
     },
     romGuidesTitle: "分 ROM 后台保活与策略引导",
     romGuidesSubtitle: "多数中断源自系统切相机或息屏时冻结后台进程；请按对应 ROM 放行后台。",

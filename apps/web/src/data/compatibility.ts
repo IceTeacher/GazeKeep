@@ -15,12 +15,12 @@ export interface CompatibilityStatusMeta {
 
 export interface DeviceCompatibilityRecord {
   id: string;
-  deviceModel: string;
-  rom: string;
-  androidVersion: string;
-  gazeKeepVersion: string;
+  deviceModel: string | LocalizedText;
+  rom: string | LocalizedText;
+  androidVersion: string | LocalizedText;
+  gazeKeepVersion: string | LocalizedText;
   backend: string;
-  testedAt: string;
+  testedAt: string | LocalizedText;
   status: CompatibilityStatus;
   summary: LocalizedText;
   notes?: LocalizedText;
@@ -94,6 +94,10 @@ export const COMPATIBILITY_STATUS_META: readonly CompatibilityStatusMeta[] = [
   },
 ] as const;
 
+const pendingAndroidVersion = { zh: "Android 8.0+ (待实机确认)", en: "Android 8.0+ (pending device testing)" };
+const pendingBuild = { zh: "待实机验证", en: "Pending device testing" };
+const pendingTestDate = { zh: "待实机测试", en: "Pending" };
+
 export const COMPATIBILITY_DEVICES: readonly DeviceCompatibilityRecord[] = [
   {
     id: "xiaomi-12-pro-dimensity-hyperos2",
@@ -129,12 +133,12 @@ export const COMPATIBILITY_DEVICES: readonly DeviceCompatibilityRecord[] = [
   },
   {
     id: "coloros-oplus",
-    deviceModel: "OPPO / OnePlus / realme 设备",
+    deviceModel: { zh: "OPPO / OnePlus / realme 设备", en: "OPPO / OnePlus / realme devices" },
     rom: "ColorOS",
-    androidVersion: "Android 8.0+ (待实机确认)",
-    gazeKeepVersion: "待实机验证",
+    androidVersion: pendingAndroidVersion,
+    gazeKeepVersion: pendingBuild,
     backend: "Auto / Shizuku / Accessibility / LSPosed",
-    testedAt: "待实机测试",
+    testedAt: pendingTestDate,
     status: "theoretical",
     summary: {
       zh: "理论上支持全部三种后端与「应用信息」后台策略引导，尚无真机实测样本。",
@@ -143,12 +147,12 @@ export const COMPATIBILITY_DEVICES: readonly DeviceCompatibilityRecord[] = [
   },
   {
     id: "originos-vivo",
-    deviceModel: "vivo / iQOO 设备",
+    deviceModel: { zh: "vivo / iQOO 设备", en: "vivo / iQOO devices" },
     rom: "OriginOS",
-    androidVersion: "Android 8.0+ (待实机确认)",
-    gazeKeepVersion: "待实机验证",
+    androidVersion: pendingAndroidVersion,
+    gazeKeepVersion: pendingBuild,
     backend: "Auto / Shizuku / Accessibility / LSPosed",
-    testedAt: "待实机测试",
+    testedAt: pendingTestDate,
     status: "theoretical",
     summary: {
       zh: "理论上支持三种后端，需在系统电池设置允许后台高耗电；尚无真机实测样本。",
@@ -157,12 +161,12 @@ export const COMPATIBILITY_DEVICES: readonly DeviceCompatibilityRecord[] = [
   },
   {
     id: "oneui-samsung",
-    deviceModel: "Samsung Galaxy 设备",
+    deviceModel: { zh: "Samsung Galaxy 设备", en: "Samsung Galaxy devices" },
     rom: "One UI",
-    androidVersion: "Android 8.0+ (待实机确认)",
-    gazeKeepVersion: "待实机验证",
+    androidVersion: pendingAndroidVersion,
+    gazeKeepVersion: pendingBuild,
     backend: "Auto / Shizuku / Accessibility / LSPosed",
-    testedAt: "待实机测试",
+    testedAt: pendingTestDate,
     status: "theoretical",
     summary: {
       zh: "理论上支持三种后端，需将应用电池设为「不受限制」；尚无真机实测样本。",
@@ -171,12 +175,12 @@ export const COMPATIBILITY_DEVICES: readonly DeviceCompatibilityRecord[] = [
   },
   {
     id: "harmony-magicos",
-    deviceModel: "Huawei / Honor 设备",
+    deviceModel: { zh: "Huawei / Honor 设备", en: "Huawei / Honor devices" },
     rom: "HarmonyOS / MagicOS",
-    androidVersion: "Android 8.0+ (待实机确认)",
-    gazeKeepVersion: "待实机验证",
+    androidVersion: pendingAndroidVersion,
+    gazeKeepVersion: pendingBuild,
     backend: "Shizuku / Accessibility",
-    testedAt: "待实机测试",
+    testedAt: pendingTestDate,
     status: "theoretical",
     summary: {
       zh: "理论上支持 Shizuku 与无障碍后端，需将应用启动管理改为手动并允许后台活动；尚无真机实测样本。",
@@ -185,12 +189,12 @@ export const COMPATIBILITY_DEVICES: readonly DeviceCompatibilityRecord[] = [
   },
   {
     id: "aosp-lineage-pixel",
-    deviceModel: "Pixel / AOSP / LineageOS 真机",
+    deviceModel: { zh: "Pixel / AOSP / LineageOS 真机", en: "Pixel / AOSP / LineageOS devices" },
     rom: "AOSP / LineageOS",
-    androidVersion: "Android 8.0+ (待实机确认)",
-    gazeKeepVersion: "待实机验证",
+    androidVersion: pendingAndroidVersion,
+    gazeKeepVersion: pendingBuild,
     backend: "Auto / Shizuku / Accessibility / LSPosed",
-    testedAt: "待实机测试",
+    testedAt: pendingTestDate,
     status: "theoretical",
     summary: {
       zh: "理论支持；其中 Android 15 模拟器已完成 UI 与 SAF 自动化测试，真机相机与长时熄屏仍待实测。",
@@ -199,12 +203,12 @@ export const COMPATIBILITY_DEVICES: readonly DeviceCompatibilityRecord[] = [
   },
   {
     id: "legacy-32bit-armeabi-v7a",
-    deviceModel: "32 位老旧设备（armeabi-v7a）",
-    rom: "多厂商旧版 ROM",
+    deviceModel: { zh: "32 位老旧设备（armeabi-v7a）", en: "Legacy 32-bit devices (armeabi-v7a)" },
+    rom: { zh: "多厂商旧版 ROM", en: "Legacy OEM ROMs" },
     androidVersion: "Android 8.0+",
-    gazeKeepVersion: "待实机验证",
+    gazeKeepVersion: pendingBuild,
     backend: "Accessibility / Shizuku",
-    testedAt: "待实机测试",
+    testedAt: pendingTestDate,
     status: "theoretical",
     summary: {
       zh: "提供独立 armeabi-v7a 与 universal 安装包，目前缺少 32 位真机硬件验证。",
@@ -213,12 +217,12 @@ export const COMPATIBILITY_DEVICES: readonly DeviceCompatibilityRecord[] = [
   },
   {
     id: "unsupported-legacy-platform",
-    deviceModel: "Android 7.1 及以下 / LSPosed API 100",
-    rom: "API < 26 或旧版 Xposed API 100",
+    deviceModel: { zh: "Android 7.1 及以下 / LSPosed API 100", en: "Android 7.1 and earlier / LSPosed API 100" },
+    rom: { zh: "API < 26 或旧版 Xposed API 100", en: "API < 26 or legacy Xposed API 100" },
     androidVersion: "Android <= 7.1 (API <= 25)",
-    gazeKeepVersion: "不支持",
+    gazeKeepVersion: { zh: "不支持", en: "Unsupported" },
     backend: "N/A",
-    testedAt: "规格限制",
+    testedAt: { zh: "规格限制", en: "Platform requirement" },
     status: "unsupported",
     summary: {
       zh: "应用最低系统版本为 Android 8.0 (API 26)；LSPosed 现代入口要求 API 102（旧入口支持 API 93，不支持 API 100）。",
@@ -418,6 +422,6 @@ export function statusMeta(status: CompatibilityStatus): CompatibilityStatusMeta
   return COMPATIBILITY_STATUS_META.find((item) => item.id === status) ?? COMPATIBILITY_STATUS_META[2];
 }
 
-export function pickText(text: LocalizedText, locale: Locale): string {
-  return text[locale];
+export function pickText(text: string | LocalizedText, locale: Locale): string {
+  return typeof text === "string" ? text : text[locale];
 }

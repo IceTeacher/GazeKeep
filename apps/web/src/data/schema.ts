@@ -59,7 +59,11 @@ export interface SiteContent {
   };
   privacy: { title: string; text: string; labels: string[]; permission: string };
   start: { title: string; steps: { title: string; text: string }[] };
-  faq: { title: string; items: { question: string; answer: string }[] };
+  faq: {
+    title: string;
+    items: { question: string; answer: string; compareBackends?: true }[];
+    backendLabels: Record<"tier" | "requirements" | "strengths" | "limitations", string>;
+  };
   footer: {
     title: string;
     text: string;
@@ -83,16 +87,27 @@ export interface SiteContent {
     setupTitle: string;
     emptyNotice: string;
   };
-  compatibility: {
-    nav: string;
+  roadmap: {
+    heading: string;
     title: string;
     description: string;
-    kicker: string;
-    heading: string;
     intro: string;
-    backHome: string;
+    pageNav: string;
+    releasedTitle: string;
+    plannedTitle: string;
+    plannedIntro: string;
+    releaseNotes: string;
+    historyTitle: string;
+    allReleases: string;
+    featured: { title: string; text: string; screenshotAlt: string };
+    planned: { title: string; text: string }[];
+    historyAlt: { settings: string; apps: string };
+    history: { version: string; title: string; text: string }[];
+  };
+  compatibility: {
     feedbackCta: string;
     feedbackNote: string;
+    backendGuide: string;
     legendTitle: string;
     devicesTitle: string;
     devicesSubtitle: string;
@@ -102,22 +117,11 @@ export interface SiteContent {
     emptyFilterResult: string;
     visibleCountTemplate: string;
     tableHeaders: {
-      device: string;
       rom: string;
       android: string;
       version: string;
       backend: string;
       testedAt: string;
-      status: string;
-      notes: string;
-    };
-    backendsTitle: string;
-    backendsSubtitle: string;
-    backendLabels: {
-      tier: string;
-      requirements: string;
-      strengths: string;
-      limitations: string;
     };
     romGuidesTitle: string;
     romGuidesSubtitle: string;

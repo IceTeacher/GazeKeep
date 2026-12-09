@@ -1,5 +1,5 @@
 ---
-import CompatibilityPage from "../../components/CompatibilityPage.astro";
+import RoadmapPage from "../../components/RoadmapPage.astro";
 import { en } from "../../data/en";
 import { zh } from "../../data/zh";
 export function getStaticPaths() {
@@ -8,4 +8,4 @@ export function getStaticPaths() {
 const { lang } = Astro.params;
 ---
 
-<CompatibilityPage content={lang === "en" ? en : zh} />
+<RoadmapPage content={lang === "en" ? en : zh} />

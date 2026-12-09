@@ -22,7 +22,15 @@ const FULL_FILES = new Set([
   ".github/workflows/pipeline.yml",
 ]);
 const FULL_PREFIXES = [".github/actions/"];
-const WEB_DOC_FILES = new Set(["docs/CHANGELOG.md", "docs/CHANGELOG.en.md", "docs/product.md"]);
+const WEB_DOC_FILES = new Set([
+  "docs/CHANGELOG.md",
+  "docs/CHANGELOG.en.md",
+  "docs/product.md",
+  ...["apps", "diagnostics", "home", "settings"].flatMap((screen) => [
+    `docs/assets/screenshot-${screen}.png`,
+    `docs/assets/screenshot-${screen}-en.png`,
+  ]),
+]);
 // 官网 KMP Showcase 经 Gradle 生成；core/shared、版本目录、JS 锁文件、Gradle 根配置与 versionName 都会改变其产物。
 const WEB_KMP_PREFIXES = ["apps/app/core/", "apps/app/shared/", "apps/app/gradle/", "apps/app/kotlin-js-store/"];
 const WEB_KMP_FILES = new Set([

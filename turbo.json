@@ -117,6 +117,7 @@
         "!tests/**",
         "$TURBO_ROOT$/apps/app/shared/src/commonMain/composeResources/values/strings.xml",
         "$TURBO_ROOT$/apps/app/shared/src/commonMain/composeResources/values-en/strings.xml",
+        "$TURBO_ROOT$/docs/assets/screenshot-{apps,apps-en,diagnostics,diagnostics-en,home,home-en,settings,settings-en}.png",
         "$TURBO_ROOT$/docs/product.md",
         "$TURBO_ROOT$/docs/CHANGELOG.md",
         "$TURBO_ROOT$/docs/CHANGELOG.en.md",
@@ -140,6 +141,7 @@
         "!public/kmp-showcase/**",
         "$TURBO_ROOT$/apps/app/shared/src/commonMain/composeResources/values/strings.xml",
         "$TURBO_ROOT$/apps/app/shared/src/commonMain/composeResources/values-en/strings.xml",
+        "$TURBO_ROOT$/docs/assets/screenshot-{apps,apps-en,diagnostics,diagnostics-en,home,home-en,settings,settings-en}.png",
         "$TURBO_ROOT$/docs/product.md",
         "$TURBO_ROOT$/docs/CHANGELOG.md",
         "$TURBO_ROOT$/docs/CHANGELOG.en.md"

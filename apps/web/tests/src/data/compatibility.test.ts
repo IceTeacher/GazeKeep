@@ -39,7 +39,7 @@ test("设备兼容表包含 Xiaomi 12 Pro 真机实证记录且不把未测 ROM 
   expect(verified[0].testedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
   const unverifiedRoms = COMPATIBILITY_DEVICES.filter((d) =>
-    /ColorOS|OriginOS|One UI|HarmonyOS|armeabi-v7a/i.test(`${d.deviceModel} ${d.rom}`),
+    /ColorOS|OriginOS|One UI|HarmonyOS|armeabi-v7a/i.test(`${pickText(d.deviceModel, "en")} ${pickText(d.rom, "en")}`),
   );
   expect(unverifiedRoms.length).toBeGreaterThanOrEqual(4);
   for (const device of unverifiedRoms) {
@@ -47,14 +47,21 @@ test("设备兼容表包含 Xiaomi 12 Pro 真机实证记录且不把未测 ROM 
   }
 
   for (const device of COMPATIBILITY_DEVICES) {
-    expect(device.deviceModel.trim().length).toBeGreaterThan(0);
-    expect(device.rom.trim().length).toBeGreaterThan(0);
-    expect(device.androidVersion.trim().length).toBeGreaterThan(0);
-    expect(device.gazeKeepVersion.trim().length).toBeGreaterThan(0);
-    expect(device.backend.trim().length).toBeGreaterThan(0);
-    expect(device.testedAt.trim().length).toBeGreaterThan(0);
-    expect(pickText(device.summary, "zh").trim().length).toBeGreaterThan(0);
-    expect(pickText(device.summary, "en").trim().length).toBeGreaterThan(0);
+    const fields = [
+      device.deviceModel,
+      device.rom,
+      device.androidVersion,
+      device.gazeKeepVersion,
+      device.backend,
+      device.testedAt,
+      device.summary,
+    ];
+    for (const field of fields) {
+      expect(pickText(field, "zh").trim().length).toBeGreaterThan(0);
+      const english = pickText(field, "en");
+      expect(english.trim().length).toBeGreaterThan(0);
+      expect(english).not.toMatch(/\p{Script=Han}/u);
+    }
     if (device.status === "verified" || device.status === "partial") {
       expect(device.testedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(device.gazeKeepVersion).toMatch(/^v\d+\.\d+\.\d+/);

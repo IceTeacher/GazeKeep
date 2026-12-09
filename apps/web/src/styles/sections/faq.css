@@ -67,3 +67,43 @@
     padding-block: 14px;
   }
 }
+.faq-backend-list {
+  display: grid;
+  gap: 24px;
+  padding-bottom: 32px;
+}
+.faq-backend-list section {
+  background: var(--panel);
+  border-radius: 14px;
+  padding: clamp(16px, 3vw, 24px);
+}
+.faq-backend-list h4 {
+  margin: 0 0 16px;
+  font-size: 16px;
+  font-weight: 650;
+}
+.faq-backend-list dl {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.faq-backend-list dl > div {
+  display: grid;
+  grid-template-columns: minmax(100px, 0.3fr) 1fr;
+  gap: 12px;
+}
+.faq-backend-list dt {
+  color: var(--muted);
+}
+.faq-backend-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 540px) {
+  .faq-backend-list dl > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
