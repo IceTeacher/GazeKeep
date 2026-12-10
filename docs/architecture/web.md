@@ -15,7 +15,8 @@ GazeKeep 官网采用纯静态双语构建（`/zh/`、`/en/`），将产品工�
 ### KMP 自适应挂载与包体裁剪
 
 - **网络感知错峰挂载**：`orchestrator.ts` 在高速或未知网络下于首帧机身绘出后经 `requestIdleCallback`（上限 700ms，或交互提前触发）挂载 KMP iframe；检测到 `Save-Data` 或 `2g`/`3g` 慢网且位于首屏顶部时，延迟至用户点击内屏、向下滚动（`scrollY > 24`）或点击演示卡片时按需挂载。
-- **编译器级死代码消除（DCE）**：`shared` 的 `ShowcaseNavHost` 仅链接官网可达的 5 个页面（`Home` / `Backend` / `Apps` / `Settings` / `Privacy`），裁除 `SelfTest`、`Logs`、`Diagnostics`、`About`、`Notices` 与正则依赖；关闭 Compose `includeSourceInformation` 与 `includeTraceMarkers`；`scripts/build.ts` 进一步过滤未引用的重复 `skiko.wasm`、source map 与无用图标，并为入口生成内容指纹 `shared.<hash>.js`。
+- **编译器级死代码消除（DCE）**：`shared` 的 `ShowcaseNavHost` 只链接官网可达的页面，裁除自检、日志、关于与许可页；关闭 Compose `includeSourceInformation` 与 `includeTraceMarkers`；`scripts/build-kmp.ts` 进一步过滤未引用的重复 `skiko.wasm`、source map 与无用图标，并为入口生成内容指纹 `shared.<hash>.js`。
+- **运行诊断演示**：HTML 占位层遵循共享 KMP 首页的卡片顺序，诊断入口接在系统信息卡之后。诊断页复用 App 的判定与页面 UI，读取内存中的演示状态和模拟设备信息。打开页面及重新检测均不探测浏览器所在设备。
 - **Webpack 公共路径锁定**：`shared/webpack.config.d/public-path.js` 强制 `publicPath = "./"`，防止 module 脚本因 `currentScript` 为空而误取页尾第三方注入脚本的外部域名加载 `.wasm`。
 
 ## 连续滚动叙事与内屏交互桥接

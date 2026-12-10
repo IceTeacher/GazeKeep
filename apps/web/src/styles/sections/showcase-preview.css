@@ -144,6 +144,16 @@
 .app-preview-item {
   padding: 16px;
 }
+.app-preview-diagnostics {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+}
+.app-preview-diagnostics svg {
+  flex: none;
+}
 .app-preview-label {
   font-size: 16px;
   line-height: 22px;

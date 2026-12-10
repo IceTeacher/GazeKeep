@@ -48,7 +48,7 @@ interface PlatformActions {
   fun romBackgroundPolicy(): RomBackgroundPolicy?
   fun openRomBackgroundPolicy()
 
-  /** 是否在当前宿主展示运行诊断入口；官网演示返回 false。 */
+  /** 当前宿主是否提供运行诊断页。 */
   fun supportsDiagnostics(): Boolean = false
   fun openSystemPowerSettings() {}
 

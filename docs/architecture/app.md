@@ -84,4 +84,4 @@ android → xposed（唯一 APK 打包）
   - `AppsScreen` 仅查询启动器可见应用（零 `QUERY_ALL_PACKAGES`），默认隐藏未更新系统应用，但**已选中或本页本次操作过的系统应用始终可见**；搜索仅命中隐藏系统应用时提示数量并支持一键显示；菜单提供「选中搜索结果」与带二次确认的「清空已选」。
   - `LogScreen` 打开筛选或更多菜单前先调用 `clearFocus()` 收起输入法候选栏，支持点按/长按单条日志复制及带条数提示的清空二次确认。
 - **两步自检状态机（`SelfTestCoordinator`）**：严格按 `Looking → Away → Complete` 推进（`Unknown` 不推进），写入 `self_test_passed_at` 成功后才提交完成状态；若当前为仅白名单且名单为空，完成页「完成并开启」后引导直达应用列表。离页、按 Home 或后台暂停时立即释放相机并保留已通过步骤，返回页面后等待用户手动重试，不自动开相机。
-- **官网展示接入点（`ShowcaseNavHost`）**：在 `shared` 的浏览器目标中复用 `SettingsNavContainer`，仅链接 `Home` / `Backend` / `Apps` / `Settings` / `Privacy` 五个展示页（在编译器层通过死代码消除裁剪 `SelfTest`、`Logs`、`Diagnostics`、`About`、`Notices` 与正则库），并通过 `CompositionLocal` 注入 `ShowcaseDriver` 登记滚动容器与可点击坐标，Android 端为 `null`，零运行时开销。
+- **官网展示接入点（`ShowcaseNavHost`）**：在 `shared` 的浏览器目标中复用 `SettingsNavContainer`，仅链接官网可达的页面。诊断数据由演示控制器提供，展示层不接入 Android 平台探针。通过 `CompositionLocal` 注入 `ShowcaseDriver` 登记滚动容器与可点击坐标，Android 端为 `null`，零运行时开销。
