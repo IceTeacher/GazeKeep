@@ -30,11 +30,14 @@ import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeViewport
 import cn.rainafter.app.gazekeep.core.diagnostic.CameraAvailabilityStatus
+import cn.rainafter.app.gazekeep.core.engine.DecisionReason
+import cn.rainafter.app.gazekeep.core.engine.DecisionRecord
 import cn.rainafter.app.gazekeep.core.model.AppFilterMode
 import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.BackendLock
 import cn.rainafter.app.gazekeep.core.model.ConfigExportResult
+import cn.rainafter.app.gazekeep.core.model.FrameVerdict
 import cn.rainafter.app.gazekeep.core.model.GazeConfig
 import cn.rainafter.app.gazekeep.core.model.Readiness
 import cn.rainafter.app.gazekeep.core.model.Sensitivity
@@ -307,17 +310,33 @@ private fun applyStatus(status: String, from: ControllerState = DemoController.s
     "scope_whitelist" -> AppFilterMode.Whitelist
     else -> from.config.appFilterMode
   }
+  val attention = when (status) {
+    "gaze_detected" -> Attention.Looking
+    "dim_fallback" -> Attention.Unknown
+    else -> null
+  }
+  val record = attention?.let {
+    val extended = it == Attention.Looking
+    DecisionRecord(
+      uptime = 0L,
+      foregroundPackage = null,
+      attention = it,
+      reason = if (extended) DecisionReason.Extended else DecisionReason.Unknown,
+      backend = backend,
+      extended = extended,
+      latencyMs = null,
+      frameReason = if (extended) null else FrameVerdict.Reason.TooDark,
+      attemptedCamera = true,
+    )
+  }
   DemoController.state.value = from.copy(
     activeBackend = backend,
     config = from.config.copy(
       backendLock = if (status.startsWith("backend_")) BackendLock.valueOf(backend.name) else BackendLock.Auto,
       appFilterMode = scopeMode,
     ),
-    lastDecision = when (status) {
-      "gaze_detected" -> Attention.Looking
-      "dim_fallback" -> Attention.Unknown
-      else -> null
-    },
+    lastDecision = record?.attention,
+    lastRecord = record,
   )
 }
 
