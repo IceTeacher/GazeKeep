@@ -1,6 +1,6 @@
 import { defineConfig } from "astro/config";
 import tailwindcss from "@tailwindcss/vite";
-import { site } from "./src/data/site.config.ts";
+import { site } from "./src/config/site.ts";
 import { preloadFirstFrameChunks, shaderRegistryPlugin } from "./scripts/build-performance.ts";
 export default defineConfig({
   output: "static",

@@ -1,6 +1,6 @@
 ---
-import type { SiteContent } from "../data/schema";
-import { site } from "../data/site.config";
+import type { SiteContent } from "../i18n/content";
+import { site } from "../config/site";
 import "../styles/tailwind.css";
 interface Props {
   content: SiteContent;
@@ -58,7 +58,7 @@ const ogLocale = { zh: "zh_CN", en: "en_US" } as const;
       />
     )}
     <script is:inline>
-      // 首帧前按偏好确定明暗，避免闪烁；规则与 src/scripts/theme.ts 一致：无记录或非法值时跟随系统。
+      // 首帧前按偏好确定明暗，避免闪烁；规则与 src/lib/site/theme.ts 一致：无记录或非法值时跟随系统。
       let preference = "system";
       try {
         const saved = localStorage.getItem("gazekeep-theme");

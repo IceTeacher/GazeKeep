@@ -1,7 +1,7 @@
 ---
-import Website from "../../components/Website.astro";
-import { zh } from "../../data/zh";
-import { en } from "../../data/en";
+import Website from "../../features/home/HomePage.astro";
+import { zh } from "../../i18n/zh";
+import { en } from "../../i18n/en";
 export function getStaticPaths() {
   return [
     { params: { lang: "zh" }, props: { content: zh } },

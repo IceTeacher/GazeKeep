@@ -1,7 +1,6 @@
 ---
-import type { SiteContent } from "../../data/schema";
-import { site } from "../../data/site.config";
-import { sections } from "../../data/sections";
+import type { SiteContent } from "../../i18n/content";
+import { navigationSections, site } from "../../config/site";
 interface Props {
   content: SiteContent;
   current?: "home" | "changelog" | "compatibility";
@@ -38,7 +37,7 @@ const langHref =
       <ul>
         {c.nav.map((name, i) => (
           <li>
-            <a href={sectionHref(sections[i])} data-nav-section={sections[i]}>
+            <a href={sectionHref(navigationSections[i])} data-nav-section={navigationSections[i]}>
               {name}
             </a>
           </li>
