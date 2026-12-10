@@ -279,6 +279,7 @@
     <string name="backend_open_diagnostics">去运行诊断定位异常</string>
     <string name="diag_title">运行诊断</string>
     <string name="diag_action_recheck">重新检测</string>
+    <string name="diag_showcase_notice">官网演示 · 诊断使用模拟数据</string>
     <string name="diag_section_primary">当前判断</string>
     <string name="diag_section_environment">运行环境</string>
     <string name="diag_section_checks">基础检查</string>

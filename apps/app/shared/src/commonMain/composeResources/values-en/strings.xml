@@ -317,6 +317,7 @@
     <string name="backend_open_diagnostics">Open Diagnostics to inspect issues</string>
     <string name="diag_title">Diagnostics</string>
     <string name="diag_action_recheck">Recheck</string>
+    <string name="diag_showcase_notice">Website demo · Diagnostics uses simulated data</string>
     <string name="diag_section_primary">Current status</string>
     <string name="diag_section_environment">Environment</string>
     <string name="diag_section_checks">Core checks</string>

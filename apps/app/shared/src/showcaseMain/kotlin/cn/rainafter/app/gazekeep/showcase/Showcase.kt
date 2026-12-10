@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeViewport
+import cn.rainafter.app.gazekeep.core.diagnostic.CameraAvailabilityStatus
 import cn.rainafter.app.gazekeep.core.model.AppFilterMode
 import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
@@ -44,6 +45,7 @@ import cn.rainafter.app.gazekeep.ui.contract.AppListLoadState
 import cn.rainafter.app.gazekeep.ui.contract.ConfigReadResult
 import cn.rainafter.app.gazekeep.ui.contract.ConfigTransferResult
 import cn.rainafter.app.gazekeep.ui.contract.ControllerState
+import cn.rainafter.app.gazekeep.ui.contract.DiagnosticsSnapshot
 import cn.rainafter.app.gazekeep.ui.contract.GazeKeepController
 import cn.rainafter.app.gazekeep.ui.contract.PlatformActions
 import cn.rainafter.app.gazekeep.ui.contract.SelfTestState
@@ -53,6 +55,7 @@ import cn.rainafter.app.gazekeep.ui.navigation.SettingsNavContainer
 import cn.rainafter.app.gazekeep.ui.navigation.SettingsScreen
 import cn.rainafter.app.gazekeep.ui.screens.AppsScreen
 import cn.rainafter.app.gazekeep.ui.screens.BackendScreen
+import cn.rainafter.app.gazekeep.ui.screens.DiagnosticsScreen
 import cn.rainafter.app.gazekeep.ui.screens.HomeScreen
 import cn.rainafter.app.gazekeep.ui.screens.PrivacyScreen
 import cn.rainafter.app.gazekeep.ui.screens.SettingsTabScreen
@@ -60,6 +63,7 @@ import cn.rainafter.app.gazekeep.ui.showcase.LocalShowcaseDriver
 import cn.rainafter.app.gazekeep.ui.showcase.ShowcaseScripts
 import cn.rainafter.app.gazekeep.ui.showcase.ShowcaseSettings
 import gazekeep.shared.generated.resources.Res
+import gazekeep.shared.generated.resources.diag_showcase_notice
 import gazekeep.shared.generated.resources.m0_capturing
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -112,11 +116,10 @@ private val ROUTES = mapOf(
 )
 private const val SCENE_SETTLE_MS = 250L
 
-// 展示入口只保留与官网叙事及交互相关的五个页面，裁剪自检、日志、诊断、关于与许可页以消除 Regex 与大图标体积。
+// 裁剪官网不可达的自检、日志、关于与许可页及其依赖。
 private val SHOWCASE_UNAVAILABLE_SCREENS = setOf(
   SettingsScreen.SelfTest,
   SettingsScreen.Logs,
-  SettingsScreen.Diagnostics,
   SettingsScreen.About,
   SettingsScreen.Notices,
 )
@@ -166,6 +169,16 @@ private object DemoController : GazeKeepController {
   override fun refreshLogs() {}
   override fun refresh() {}
   override suspend fun loadApps() {}
+  override suspend fun runDiagnostics() {
+    state.value = state.value.copy(
+      diagnostics = DiagnosticsSnapshot(
+        cameraAvailability = CameraAvailabilityStatus.Available,
+        batteryPercent = 72,
+        isCharging = false,
+        powerSaveMode = false,
+      ),
+    )
+  }
 }
 
 private object DemoActions : PlatformActions {
@@ -189,7 +202,7 @@ private object DemoActions : PlatformActions {
   override fun setShowSystemApps(show: Boolean) {}
   override fun romBackgroundPolicy(): RomBackgroundPolicy? = null
   override fun openRomBackgroundPolicy() {}
-  override fun supportsDiagnostics(): Boolean = false
+  override fun supportsDiagnostics(): Boolean = true
   override fun openSystemPowerSettings() {}
 
   override fun openAppDetailsSettings() {}
@@ -477,6 +490,7 @@ private fun ShowcaseNavHost(
         onNavigate = backStack::navigateTo,
         bottomBar = { bottomBar(SettingsScreen.Home) },
         statusSubtitleOverride = homeStatusOverride,
+        prioritizeDiagnostics = true,
       )
 
       SettingsScreen.Settings -> SettingsTabScreen(
@@ -494,6 +508,7 @@ private fun ShowcaseNavHost(
         controller = controller,
         actions = actions,
         onBack = backStack::navigateBack,
+        onNavigateDiagnostics = { backStack.navigateTo(SettingsScreen.Diagnostics) },
       )
 
       SettingsScreen.Apps -> AppsScreen(
@@ -506,6 +521,15 @@ private fun ShowcaseNavHost(
 
       SettingsScreen.Privacy -> PrivacyScreen(
         onBack = backStack::navigateBack,
+      )
+
+      SettingsScreen.Diagnostics -> DiagnosticsScreen(
+        state = state,
+        controller = controller,
+        actions = actions,
+        onNavigate = backStack::navigateTo,
+        onBack = backStack::navigateBack,
+        sampleNotice = stringResource(Res.string.diag_showcase_notice),
       )
 
       else -> Unit

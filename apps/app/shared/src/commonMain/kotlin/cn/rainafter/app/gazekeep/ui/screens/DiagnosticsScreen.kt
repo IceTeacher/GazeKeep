@@ -111,6 +111,7 @@ internal fun DiagnosticsScreen(
   actions: PlatformActions,
   onNavigate: (SettingsScreen) -> Unit,
   onBack: () -> Unit,
+  sampleNotice: String? = null,
 ) {
   val scope = rememberCoroutineScope()
 
@@ -166,6 +167,13 @@ internal fun DiagnosticsScreen(
         .padding(horizontal = 12.dp, vertical = 12.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+      sampleNotice?.let {
+        Text(
+          text = it,
+          style = MiuixTheme.textStyles.body2,
+          color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
+      }
       SettingsGroupTitle(stringResource(Res.string.diag_section_primary))
       DiagnosticsBannerCard(state = state, report = report)
 

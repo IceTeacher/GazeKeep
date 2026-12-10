@@ -53,6 +53,8 @@ export interface ShowcaseHomePreview {
   working: string;
   lastDecision: string;
   backendName: string;
+  diagnosticsTitle: string;
+  diagnosticsSummary: string;
   appVersionLabel: string;
   appVersionValue: string;
   backendStatusLabel: string;
@@ -86,6 +88,8 @@ export function getShowcaseHomePreview(locale: Locale): ShowcaseHomePreview {
       pickString(strings, "home_decision_pending"),
     ),
     backendName: lsposed,
+    diagnosticsTitle: pickString(strings, "home_diagnostics_entry"),
+    diagnosticsSummary: pickString(strings, "home_diagnostics_summary_ok"),
     appVersionLabel: pickString(strings, "home_info_app_version"),
     appVersionValue: readAppVersionName(),
     backendStatusLabel: pickString(strings, "home_info_backend_status"),

@@ -135,6 +135,21 @@ test("主页同构预览对齐子集字体、色板、SVG 图标与几何高度"
   expect(document.querySelector(".app-preview-title")!.textContent).toBe("GazeKeep");
 });
 
+test.each([
+  ["zh", "运行诊断与恢复", "查看当前运行状态、后端与最近一次检测"],
+  ["en", "Diagnostics & recovery", "Inspect live status, backends, and latest detection"],
+] as const)("%s 首帧在 KMP 接管前完整展示运行诊断入口", async (lang, title, summary) => {
+  site = await mountWebsite(lang, { showcase: { mode: "silent", calls: [] } });
+  await expect.poll(() => document.documentElement.dataset.phone, { timeout: SHOWCASE_TIMEOUT }).toBe("ready");
+  expect(screen().dataset.ready).toBe("false");
+
+  const diagnostics = document.querySelector<HTMLElement>(".app-preview-diagnostics");
+  expect(diagnostics?.querySelector(".app-preview-label")?.textContent).toBe(title);
+  expect(diagnostics?.querySelector(".app-preview-value")?.textContent).toBe(summary);
+  const body = document.querySelector<HTMLElement>(".app-preview-body")!;
+  expect(diagnostics!.offsetTop + diagnostics!.offsetHeight).toBeLessThanOrEqual(body.offsetHeight);
+});
+
 test("内屏加载失败时不提示操作，保留准备就绪", async () => {
   const showcase: ShowcaseControl = { mode: "ready", modes: ["error", "error"], calls: [] };
   site = await mountWebsite("zh", { showcase });
