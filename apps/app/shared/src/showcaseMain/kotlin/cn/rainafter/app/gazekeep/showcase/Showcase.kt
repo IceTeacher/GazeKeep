@@ -490,7 +490,6 @@ private fun ShowcaseNavHost(
         onNavigate = backStack::navigateTo,
         bottomBar = { bottomBar(SettingsScreen.Home) },
         statusSubtitleOverride = homeStatusOverride,
-        prioritizeDiagnostics = true,
       )
 
       SettingsScreen.Settings -> SettingsTabScreen(

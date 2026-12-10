@@ -128,7 +128,6 @@ internal fun HomeScreen(
   onNavigate: (SettingsScreen) -> Unit,
   bottomBar: @Composable () -> Unit = {},
   statusSubtitleOverride: String? = null,
-  prioritizeDiagnostics: Boolean = false,
 ) {
   AppScaffold(
     title = stringResource(Res.string.app_title),
@@ -192,7 +191,7 @@ internal fun HomeScreen(
           },
         )
 
-        if (!prioritizeDiagnostics) SystemInfoCard(state = state)
+        SystemInfoCard(state = state)
 
         if (actions.supportsDiagnostics()) {
           DiagnosticsEntryCard(
@@ -200,8 +199,6 @@ internal fun HomeScreen(
             onClick = { onNavigate(SettingsScreen.Diagnostics) },
           )
         }
-
-        if (prioritizeDiagnostics) SystemInfoCard(state = state)
 
         Card(modifier = Modifier.fillMaxWidth()) {
           BasicComponent(
