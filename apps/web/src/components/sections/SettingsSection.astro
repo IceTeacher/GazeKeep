@@ -25,7 +25,7 @@ const icons: Record<SettingId, typeof Timer> = {
       <p>{c.settings.text}</p>
     </div>
     <!-- 卡片取值随右侧手机内的演示同步；内屏不可用时保持 App 默认设置。 -->
-    <div class="setting-grid">
+    <div class="setting-grid mt-[56px] grid grid-cols-[repeat(2,minmax(0,1fr))] gap-[14px] mobile:mt-[36px] mobile:grid-cols-[minmax(0,1fr)] mobile:gap-[10px]">
       {c.settings.items.map((item) => {
         const Icon = icons[item.id];
         return (
@@ -35,17 +35,27 @@ const icons: Record<SettingId, typeof Timer> = {
             data-reveal
             style={`--arc:${settingArc(item.id, DEFAULT_SETTINGS)}`}
           >
-            <span class="setting-dial" aria-hidden="true">
-              <svg class="setting-ring" viewBox="0 0 64 64">
-                <circle class="setting-track" cx="32" cy="32" r="29" />
+            <span
+              class="setting-dial relative grid h-[52px] w-[52px] place-items-center text-accent"
+              aria-hidden="true"
+            >
+              <svg class="setting-ring absolute [inset:0] [transform:rotate(-90deg)]" viewBox="0 0 64 64">
+                <circle
+                  class="setting-track [stroke:color-mix(in_srgb,var(--accent)_16%,transparent)]"
+                  cx="32"
+                  cy="32"
+                  r="29"
+                />
                 <circle class="setting-arc" cx="32" cy="32" r="29" pathLength="100" />
               </svg>
               <Icon size={20} stroke-width={1.6} />
             </span>
-            <span class="setting-text">
-              <span class="setting-label">{item.label}</span>
-              <strong class="setting-value">{settingValue(item.id, DEFAULT_SETTINGS, c.settings.values)}</strong>
-              <span class="setting-detail">{item.detail}</span>
+            <span class="setting-text grid min-w-0 gap-[2px]">
+              <span class="setting-label text-[12px] tracking-[0.08em] text-muted">{item.label}</span>
+              <strong class="setting-value text-[clamp(24px,2.3vw,32px)] [line-height:1.2] [font-weight:450] [letter-spacing:-0.04em] mobile:text-[26px]">
+                {settingValue(item.id, DEFAULT_SETTINGS, c.settings.values)}
+              </strong>
+              <span class="setting-detail mt-[4px] text-[12px] [line-height:1.5] text-muted">{item.detail}</span>
             </span>
           </div>
         );

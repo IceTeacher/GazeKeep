@@ -14,15 +14,21 @@ const { content: c } = Astro.props;
 const icons = [ScanFace, MemoryStick, EyeOff];
 ---
 
-<section id="privacy" class="privacy-section">
+<section
+  id="privacy"
+  class="privacy-section relative overflow-clip [padding:160px_0_140px] [background:var(--bg)] mobile:[padding:96px_0_80px]"
+>
   <div class="shell privacy-panel">
-    <div class="section-heading privacy-heading" data-reveal>
+    <div class="section-heading privacy-heading [margin:0_auto] max-w-[760px] text-center mobile:text-left" data-reveal>
       <span class="section-kicker">{c.ui.kickers.privacy}</span>
       <h2>{c.privacy.title}</h2>
       <p>{c.privacy.text}</p>
     </div>
     <div class="privacy-grid">
-      <div class="privacy-lines" data-reveal>
+      <div
+        class="privacy-lines mt-[96px] grid grid-cols-[repeat(3,1fr)] gap-[56px] mobile:mt-[56px] mobile:grid-cols-[1fr] mobile:gap-[36px]"
+        data-reveal
+      >
         {privacy[c.locale].map((line, i) => {
           const Icon = icons[i]!;
           return (

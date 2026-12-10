@@ -6,16 +6,18 @@ interface Props {
 const { content: c } = Astro.props;
 ---
 
-<section id="start" class="start-section shell">
+<section id="start" class="start-section shell pt-[100px] pb-[40px] mobile:pt-[88px] mobile:pb-[24px]">
   <div class="section-heading" data-reveal>
     <h2>{c.start.title}</h2>
   </div>
-  <div class="start-grid">
+  <div class="start-grid mt-[72px] grid grid-cols-[repeat(3,1fr)] gap-[64px] mobile:mt-[48px] mobile:grid-cols-[1fr] mobile:gap-[44px]">
     {c.start.steps.map((step, i) => (
       <article data-reveal style={`--reveal-order: ${i + 1}`}>
-        <span class="start-number">0{i + 1}</span>
-        <h3>{step.title}</h3>
-        <p>{step.text}</p>
+        <span class="mb-[20px] block text-[clamp(56px,5.6vw,80px)] leading-none font-light tracking-[-0.04em] text-accent tabular-nums opacity-35 mobile:mb-[14px] mobile:text-[52px]">
+          0{i + 1}
+        </span>
+        <h3 class="text-[21px]">{step.title}</h3>
+        <p class="mt-[12px] text-[14px]">{step.text}</p>
       </article>
     ))}
   </div>

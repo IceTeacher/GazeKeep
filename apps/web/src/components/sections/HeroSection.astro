@@ -12,8 +12,11 @@ const { content: c } = Astro.props;
 
 <section id="hero" class="hero" data-route="home" data-status="idle">
   <canvas id="hero-shader" aria-hidden="true"></canvas>
-  <div class="hero-orbit" aria-hidden="true"></div>
-  <div class="hero-copy shell">
+  <div
+    class="hero-orbit absolute top-[100px] right-[-80px] h-[700px] w-[700px] [transform:rotateX(58deg)_rotateZ(-30deg)] rounded-[50%] [opacity:0.4] [border:1px_solid_var(--line)] mobile:hidden"
+    aria-hidden="true"
+  ></div>
+  <div class="hero-copy shell relative [z-index:2] pt-[clamp(180px,24svh,280px)] mobile:pt-[120px] mobile:text-center">
     <div class="product-note">
       <span class="tiny-dot"></span>
       <span data-hero-note>{c.ui.productNote}</span>
@@ -24,7 +27,7 @@ const { content: c } = Astro.props;
       ))}
     </h1>
     <p class="hero-description">{c.hero.subtitle}</p>
-    <div class="hero-actions">
+    <div class="hero-actions mt-[36px] flex items-center gap-[32px] mobile:mt-[28px]">
       <a class="button" href={site.download} data-dl-link>
         <span>{c.download}</span>
         <Download size={18} stroke-width={1.6} />
@@ -47,5 +50,8 @@ const { content: c } = Astro.props;
       <span class="explore-label">{c.hero.explore}</span>
     </a>
   </div>
-  <div class="hero-device-slot" aria-hidden="true"></div>
+  <div
+    class="hero-device-slot hidden mobile:mt-[36px] mobile:block mobile:h-[calc(var(--mobile-phone-h)_+_80px)]"
+    aria-hidden="true"
+  ></div>
 </section>

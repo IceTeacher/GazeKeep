@@ -9,7 +9,10 @@ const { content: c } = Astro.props;
 const backendLabels = Object.entries(c.faq.backendLabels);
 ---
 
-<section id="faq" class="faq-section shell">
+<section
+  id="faq"
+  class="faq-section shell grid grid-cols-[1fr_1.4fr] items-start gap-[80px] [padding-block:120px_160px] mobile:grid-cols-[1fr] mobile:gap-[24px] mobile:[padding-block:88px_104px]"
+>
   <h2 data-reveal>{c.faq.title}</h2>
   <div class="faq-list">
     {c.faq.items.map((item, i) => (
@@ -20,7 +23,11 @@ const backendLabels = Object.entries(c.faq.backendLabels);
         style={`--reveal-order: ${i}`}
       >
         <h3>
-          <button aria-expanded="false" aria-controls={`answer-${i}`} class="faq-trigger">
+          <button
+            aria-expanded="false"
+            aria-controls={`answer-${i}`}
+            class="faq-trigger flex w-full items-center justify-between gap-[24px] [padding:18px_0] text-left [background:none] [border:0] mobile:[padding-block:14px]"
+          >
             <span class="faq-question">{item.question}</span>
             <Plus class="faq-mark" size={20} stroke-width={1.5} />
           </button>
@@ -29,7 +36,7 @@ const backendLabels = Object.entries(c.faq.backendLabels);
           <div>
             <p>{item.answer}</p>
             {item.compareBackends && (
-              <div class="faq-backend-list">
+              <div class="faq-backend-list grid gap-[24px] pb-[32px]">
                 {BACKEND_COMPATIBILITY.map((backend) => (
                   <section data-faq-backend={backend.id} aria-labelledby={`faq-backend-${backend.id}`}>
                     <h4 id={`faq-backend-${backend.id}`}>{pickText(backend.name, c.locale)}</h4>

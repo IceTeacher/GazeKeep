@@ -1,4 +1,5 @@
 ---
+import "./changelog.css";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import SiteHeader from "./site/SiteHeader.astro";
 import SiteFooter from "./site/SiteFooter.astro";
@@ -21,8 +22,11 @@ const releases = loadChangelog(c.locale);
     {c.ui.skip}
   </a>
   <SiteHeader content={c} current="changelog" />
-  <main id="main" class="changelog-page shell">
-    <header class="changelog-hero">
+  <main
+    id="main"
+    class="changelog-page shell pt-[calc(var(--header-h)_+_env(safe-area-inset-top)_+_48px)] pb-[96px] mobile:pt-[calc(var(--header-h)_+_env(safe-area-inset-top)_+_28px)] mobile:pb-[72px]"
+  >
+    <header class="changelog-hero grid gap-[20px]">
       <a class="changelog-back text-link" href={`/${c.locale}/`} data-home-link>
         <ArrowLeft size={16} stroke-width={1.6} aria-hidden="true" />
         <span>{c.changelog.backHome}</span>
@@ -31,7 +35,9 @@ const releases = loadChangelog(c.locale);
         <div>
           <span class="section-kicker">{c.changelog.kicker}</span>
           <h1>{c.changelog.heading}</h1>
-          <p class="changelog-intro">{c.changelog.intro}</p>
+          <p class="changelog-intro mt-[18px] max-w-[580px] text-[15px] [line-height:1.8] mobile:text-[14px]">
+            {c.changelog.intro}
+          </p>
         </div>
         <a class="text-link" href={site.releases} target="_blank" rel="noopener noreferrer">
           <span>{c.changelog.githubReleases}</span>
@@ -41,23 +47,29 @@ const releases = loadChangelog(c.locale);
     </header>
 
     {releases.length === 0 ? (
-      <p class="changelog-intro">{c.changelog.emptyNotice}</p>
+      <p class="changelog-intro mt-[18px] max-w-[580px] text-[15px] [line-height:1.8] mobile:text-[14px]">
+        {c.changelog.emptyNotice}
+      </p>
     ) : (
-      <div class="changelog-timeline">
+      <div class="changelog-timeline mt-[72px] grid gap-[72px] mobile:mt-[48px] mobile:gap-[56px]">
         {releases.map((release, index) => (
           <article
             id={release.version}
-            class="changelog-card"
+            class="changelog-card grid grid-cols-[168px_minmax(0,1fr)] items-start gap-[40px] [@media(max-width:900px)]:grid-cols-[1fr] [@media(max-width:900px)]:gap-[16px]"
             data-latest={index === 0 ? "true" : "false"}
             data-version={release.version}
           >
             <div class="changelog-aside">
               <div class="changelog-version-row">
                 <h2 class="changelog-version">{release.version}</h2>
-                {index === 0 && <span class="changelog-latest">{c.changelog.latestBadge}</span>}
+                {index === 0 && (
+                  <span class="changelog-latest text-[12px] font-semibold tracking-[0.08em] text-accent">
+                    {c.changelog.latestBadge}
+                  </span>
+                )}
               </div>
               <a
-                class="changelog-tag-link text-link"
+                class="changelog-tag-link text-link min-h-[36px] gap-[6px] text-[13px] text-muted mobile:min-h-[44px]"
                 href={`${site.releases}/tag/${release.version}`}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -67,23 +79,42 @@ const releases = loadChangelog(c.locale);
               </a>
             </div>
 
-            <div class="changelog-body">
-              {release.introHtml && <div class="changelog-prose" set:html={release.introHtml} />}
+            <div class="changelog-body grid w-full gap-[28px]">
+              {release.introHtml && (
+                <div
+                  class="changelog-prose grid gap-[12px] text-[14px] [line-height:1.8] text-muted"
+                  set:html={release.introHtml}
+                />
+              )}
               {release.groups.map((group) => (
-                <section class="changelog-group">
-                  <h3 class="changelog-badge" data-kind={group.kind}>
+                <section class="changelog-group grid gap-[12px]">
+                  <h3
+                    class="changelog-badge [margin:0] text-[15px] [line-height:1.5] font-semibold [letter-spacing:normal] text-text"
+                    data-kind={group.kind}
+                  >
                     {group.title}
                   </h3>
-                  <div class="changelog-prose" set:html={group.html} />
+                  <div
+                    class="changelog-prose grid gap-[12px] text-[14px] [line-height:1.8] text-muted"
+                    set:html={group.html}
+                  />
                 </section>
               ))}
               {release.setupHtml && (
-                <details class="changelog-setup">
+                <details class="changelog-setup mt-[4px]">
                   <summary>
                     <span>{c.changelog.setupTitle}</span>
-                    <Plus class="changelog-setup-mark" size={18} stroke-width={1.5} aria-hidden="true" />
+                    <Plus
+                      class="changelog-setup-mark shrink-0 text-accent"
+                      size={18}
+                      stroke-width={1.5}
+                      aria-hidden="true"
+                    />
                   </summary>
-                  <div class="changelog-setup-content changelog-prose" set:html={release.setupHtml} />
+                  <div
+                    class="changelog-setup-content changelog-prose grid gap-[12px] text-[14px] [line-height:1.8] text-muted"
+                    set:html={release.setupHtml}
+                  />
                 </details>
               )}
             </div>

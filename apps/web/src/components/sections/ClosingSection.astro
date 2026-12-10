@@ -8,16 +8,19 @@ interface Props {
 const { content: c } = Astro.props;
 ---
 
-<section class="closing shell">
-  <div class="closing-glow" aria-hidden="true"></div>
-  <img src="/app-icon-192.webp" width="64" height="64" alt="" data-reveal />
-  <h2 data-reveal style="--reveal-order: 1">
+<section class="closing shell relative overflow-hidden pt-[160px] pb-[180px] text-center mobile:pt-[104px] mobile:pb-[112px]">
+  <div
+    class="closing-glow absolute top-[80px] left-[50%] h-[400px] w-[600px] [transform:translateX(-50%)] [background:radial-gradient(ellipse,color-mix(in_srgb,var(--accent)_5%,transparent),transparent_65%)]"
+    aria-hidden="true"
+  ></div>
+  <img class="mx-auto mb-[28px] rounded-[18px]" src="/app-icon-192.webp" width="64" height="64" alt="" data-reveal />
+  <h2 class="relative" data-reveal style="--reveal-order: 1">
     {c.footer.title}
   </h2>
-  <p data-reveal style="--reveal-order: 2">
+  <p class="relative mt-[24px] text-[14px] mobile:text-[13px]" data-reveal style="--reveal-order: 2">
     {c.footer.text}
   </p>
-  <a class="button" href={site.download} data-reveal style="--reveal-order: 3">
+  <a class="button relative mt-[35px]" href={site.download} data-reveal style="--reveal-order: 3">
     <span>{c.download}</span>
     <ArrowUpRight size={16} stroke-width={1.8} />
   </a>

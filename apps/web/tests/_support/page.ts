@@ -1,5 +1,8 @@
 import { inject } from "vitest";
-import "../../src/styles/global.css";
+import "../../src/styles/tailwind.css";
+import "../../src/components/home.css";
+import "../../src/components/changelog.css";
+import "../../src/components/roadmap.css";
 
 export type ShowcaseControl = {
   mode: "ready" | "error" | "silent";

@@ -18,7 +18,11 @@ interface Props {
 const { content: c } = Astro.props;
 ---
 
-<section id="compatibility" class="compat-section" aria-labelledby="compat-devices-title">
+<section
+  id="compatibility"
+  class="compat-section mt-[clamp(68px,9vw,120px)] grid gap-[20px]"
+  aria-labelledby="compat-devices-title"
+>
   <div class="compat-section-head">
     <h2 id="compat-devices-title">{c.compatibility.devicesTitle}</h2>
     <p>{c.compatibility.devicesSubtitle}</p>
@@ -28,7 +32,7 @@ const { content: c } = Astro.props;
     </a>
   </div>
 
-  <details class="compat-disclosure" id="compat-legend-title">
+  <details class="compat-disclosure rounded-[14px] bg-panel px-[clamp(14px,2.4vw,24px)]" id="compat-legend-title">
     <summary>
       <span>{c.compatibility.legendTitle}</span>
       <ChevronDown size={20} aria-hidden="true" />
@@ -47,20 +51,20 @@ const { content: c } = Astro.props;
     </div>
   </details>
 
-  <div class="compat-filters">
+  <div class="compat-filters grid gap-[10px] rounded-[14px] bg-panel [padding:14px_clamp(14px,2.4vw,24px)]">
     <div
       class="compat-filter-row"
       data-compat-filter-group="status"
       role="group"
       aria-labelledby="compat-status-filter-label"
     >
-      <span id="compat-status-filter-label" class="compat-filter-label">
+      <span id="compat-status-filter-label" class="compat-filter-label text-[14px] font-semibold text-muted">
         {c.compatibility.filterStatusLabel}
       </span>
-      <div class="compat-filter-pills">
+      <div class="compat-filter-pills flex flex-wrap gap-[4px]">
         <button
           type="button"
-          class="compat-filter-pill"
+          class="compat-filter-pill min-h-[44px] min-w-[68px] rounded-[8px] [padding:4px_14px] text-[14px] text-muted [background:transparent] [border:0]"
           data-compat-filter="status"
           data-compat-value="all"
           aria-pressed="true"
@@ -70,7 +74,7 @@ const { content: c } = Astro.props;
         {COMPATIBILITY_STATUS_META.map((meta) => (
           <button
             type="button"
-            class="compat-filter-pill"
+            class="compat-filter-pill min-h-[44px] min-w-[68px] rounded-[8px] [padding:4px_14px] text-[14px] text-muted [background:transparent] [border:0]"
             data-compat-filter="status"
             data-compat-value={meta.id}
             aria-pressed="false"
@@ -87,13 +91,13 @@ const { content: c } = Astro.props;
       role="group"
       aria-labelledby="compat-backend-filter-label"
     >
-      <span id="compat-backend-filter-label" class="compat-filter-label">
+      <span id="compat-backend-filter-label" class="compat-filter-label text-[14px] font-semibold text-muted">
         {c.compatibility.filterBackendLabel}
       </span>
-      <div class="compat-filter-pills">
+      <div class="compat-filter-pills flex flex-wrap gap-[4px]">
         <button
           type="button"
-          class="compat-filter-pill"
+          class="compat-filter-pill min-h-[44px] min-w-[68px] rounded-[8px] [padding:4px_14px] text-[14px] text-muted [background:transparent] [border:0]"
           data-compat-filter="backend"
           data-compat-value="all"
           aria-pressed="true"
@@ -102,7 +106,7 @@ const { content: c } = Astro.props;
         </button>
         <button
           type="button"
-          class="compat-filter-pill"
+          class="compat-filter-pill min-h-[44px] min-w-[68px] rounded-[8px] [padding:4px_14px] text-[14px] text-muted [background:transparent] [border:0]"
           data-compat-filter="backend"
           data-compat-value="lsposed"
           aria-pressed="false"
@@ -111,7 +115,7 @@ const { content: c } = Astro.props;
         </button>
         <button
           type="button"
-          class="compat-filter-pill"
+          class="compat-filter-pill min-h-[44px] min-w-[68px] rounded-[8px] [padding:4px_14px] text-[14px] text-muted [background:transparent] [border:0]"
           data-compat-filter="backend"
           data-compat-value="shizuku"
           aria-pressed="false"
@@ -120,7 +124,7 @@ const { content: c } = Astro.props;
         </button>
         <button
           type="button"
-          class="compat-filter-pill"
+          class="compat-filter-pill min-h-[44px] min-w-[68px] rounded-[8px] [padding:4px_14px] text-[14px] text-muted [background:transparent] [border:0]"
           data-compat-filter="backend"
           data-compat-value="accessibility"
           aria-pressed="false"
@@ -130,7 +134,12 @@ const { content: c } = Astro.props;
       </div>
     </div>
 
-    <div class="compat-count" data-compat-count data-template={c.compatibility.visibleCountTemplate} aria-live="polite">
+    <div
+      class="compat-count text-[14px] text-muted"
+      data-compat-count
+      data-template={c.compatibility.visibleCountTemplate}
+      aria-live="polite"
+    >
       {c.compatibility.visibleCountTemplate
         .replace("{n}", String(COMPATIBILITY_DEVICES.length))
         .replace("{total}", String(COMPATIBILITY_DEVICES.length))}
@@ -158,23 +167,23 @@ const { content: c } = Astro.props;
           <p>{pickText(item.summary, c.locale)}</p>
           {item.notes && <p class="compat-note">{pickText(item.notes, c.locale)}</p>}
           <dl class="compat-meta-grid">
-            <div class="compat-meta-item">
+            <div class="compat-meta-item grid gap-[2px]">
               <dt>{c.compatibility.tableHeaders.rom}</dt>
               <dd>{pickText(item.rom, c.locale)}</dd>
             </div>
-            <div class="compat-meta-item">
+            <div class="compat-meta-item grid gap-[2px]">
               <dt>{c.compatibility.tableHeaders.android}</dt>
               <dd>{pickText(item.androidVersion, c.locale)}</dd>
             </div>
-            <div class="compat-meta-item">
+            <div class="compat-meta-item grid gap-[2px]">
               <dt>{c.compatibility.tableHeaders.version}</dt>
               <dd>{pickText(item.gazeKeepVersion, c.locale)}</dd>
             </div>
-            <div class="compat-meta-item">
+            <div class="compat-meta-item grid gap-[2px]">
               <dt>{c.compatibility.tableHeaders.backend}</dt>
               <dd>{item.backend}</dd>
             </div>
-            <div class="compat-meta-item">
+            <div class="compat-meta-item grid gap-[2px]">
               <dt>{c.compatibility.tableHeaders.testedAt}</dt>
               <dd>{pickText(item.testedAt, c.locale)}</dd>
             </div>
@@ -184,11 +193,11 @@ const { content: c } = Astro.props;
     })}
   </div>
 
-  <p class="compat-empty" data-compat-empty hidden>
+  <p class="compat-empty [padding-block:32px] text-center" data-compat-empty hidden>
     {c.compatibility.emptyFilterResult}
   </p>
 
-  <details class="compat-disclosure" id="compat-rom-guides-title">
+  <details class="compat-disclosure rounded-[14px] bg-panel px-[clamp(14px,2.4vw,24px)]" id="compat-rom-guides-title">
     <summary>
       <span>{c.compatibility.romGuidesTitle}</span>
       <ChevronDown size={20} aria-hidden="true" />
@@ -213,7 +222,7 @@ const { content: c } = Astro.props;
     </div>
   </details>
 
-  <details class="compat-disclosure" id="compat-limitations-title">
+  <details class="compat-disclosure rounded-[14px] bg-panel px-[clamp(14px,2.4vw,24px)]" id="compat-limitations-title">
     <summary>
       <span>{c.compatibility.limitationsTitle}</span>
       <ChevronDown size={20} aria-hidden="true" />

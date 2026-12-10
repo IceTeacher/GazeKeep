@@ -14,13 +14,13 @@ const { content: c } = Astro.props;
   </div>
   <div class="story-steps">
     {c.story.steps.map(() => (
-      <span class="story-snap" aria-hidden="true" />
+      <span class="story-snap hidden" aria-hidden="true" />
     ))}
     <div class="story-sticky">
       {c.story.steps.map((step, i) => (
         <article class="story-step" data-route={step.route} data-status={step.state} data-effect={step.effect}>
           <span class="step-index">0{i + 1}</span>
-          <div class="story-copy">
+          <div class="story-copy [transform-origin:left_center] [transform:none] opacity-100 mobile:max-w-[520px]">
             <h3>{step.title}</h3>
             <p>{step.text}</p>
           </div>

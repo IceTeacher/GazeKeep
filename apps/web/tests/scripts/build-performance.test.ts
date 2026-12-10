@@ -63,7 +63,7 @@ test("页面内图标与 favicon 使用小尺寸资源", async () => {
 
 test("主页复用并预加载 KMP 子集字体，与预渲染样式 @font-face 同源同属性避免重复下载", async () => {
   const layout = await readFile(new URL("../../src/layouts/BaseLayout.astro", import.meta.url), "utf8");
-  const css = await readFile(new URL("../../src/styles/sections/showcase-preview.css", import.meta.url), "utf8");
+  const css = await readFile(new URL("../../src/components/home.css", import.meta.url), "utf8");
   const expectedPath = "/kmp-showcase/wasm/composeResources/gazekeep.shared.generated.resources/files/showcase_cjk.otf";
   expect(layout).toContain(`page === "home"`);
   expect(layout).toContain(`rel="preload"`);

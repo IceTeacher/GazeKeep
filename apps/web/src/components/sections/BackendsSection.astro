@@ -19,7 +19,7 @@ const icons: Partial<Record<string, string>> = {
       <h2>{c.backends.title}</h2>
       <p>{c.backends.intro}</p>
     </div>
-    <div class="backend-list">
+    <div class="backend-list relative [z-index:6] mt-[56px] grid gap-[12px] mobile:mt-[32px] mobile:gap-[4px]">
       {c.backends.items.map((item, i) => (
         <button class="backend-card" data-backend={item.id} aria-pressed={i === 0 ? "true" : "false"}>
           <div class="backend-top">

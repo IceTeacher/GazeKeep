@@ -1,2 +1,702 @@
-/* Tailwind 入口单独成文件：oxfmt 的类名排序只读取它，不依赖各区块样式，Hook 测试也只需复制这一个文件。 */
 @import "tailwindcss";
+
+@theme inline {
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-muted: var(--muted);
+  --color-text: var(--text);
+  --color-panel: var(--panel);
+  --color-line: var(--line);
+}
+
+@custom-variant mobile (@media (max-width: 760px));
+
+@layer base {
+  /*
+   * 颜色令牌：页面、组件与脚本只引用这里的变量，不再内联色值。
+   * 品牌色（主题绿、按钮文字、握持手部肤色）明暗主题共用，切换主题只改变表面色。
+   */
+  :root {
+    --accent: #14795e;
+    --accent-ink: #fff;
+    --hand-skin: #ed9da0;
+  }
+  /* 表面色：默认深色，浅色主题覆盖。 */
+  :root {
+    --bg: #080d18;
+    --panel: #101820;
+    --panel-hover: #162d29;
+    --text: #edf2f7;
+    --muted: #a0acbd;
+    --line: #ffffff14;
+    --hero-start: #142b29;
+    --shadow: #0009;
+    --roadmap-accent: #82c5ae;
+    --roadmap-release-bg: #163b32;
+    --roadmap-release-ink: #f0fbf6;
+    --roadmap-release-muted: #b9ded1;
+    /* 首屏 Shader 的底色与染色。 */
+    --shader-base: #080d18;
+    --shader-tint: #377e68;
+    /* 手机内屏与机身。 */
+    --phone-screen: #000;
+    --phone-foreground: #f2f4f7;
+    --device-bezel: #6c7670;
+    --device-frame: #202824;
+    --device-drop: #0003;
+    --camera-body: #03060a;
+    --camera-ring: #ffffff0a;
+    --camera-lens: #1b3048;
+    --screen-off: #000;
+    --placeholder-ink: #a0acbd;
+    --loader-track: #ffffff20;
+    color-scheme: dark;
+  }
+  :root[data-theme="light"] {
+    --bg: #f4f7fa;
+    --panel: #fff;
+    --panel-hover: #e9f4f0;
+    --text: #172b38;
+    --muted: #536674;
+    --line: #172b381a;
+    --hero-start: #e3efea;
+    --shadow: #24405025;
+    --roadmap-accent: var(--accent);
+    --roadmap-release-bg: #d6eae2;
+    --roadmap-release-ink: #17392f;
+    --roadmap-release-muted: #395d51;
+    --shader-base: #f4f7fa;
+    --shader-tint: #b4d5c7;
+    --phone-screen: #f7f7f7;
+    --phone-foreground: #202124;
+    color-scheme: light;
+  }
+
+  :root {
+    --header-h: 72px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-synthesis: none;
+    scroll-padding-top: 100px;
+  }
+  * {
+    @apply box-border;
+  }
+  html,
+  #showcase-story {
+    @apply overflow-x-clip;
+  }
+  body {
+    margin: 0;
+    @apply overflow-x-clip;
+  }
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+  button {
+    font: inherit;
+    color: inherit;
+    @apply cursor-pointer;
+  }
+  a {
+    color: inherit;
+    @apply no-underline;
+  }
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 6px;
+  }
+  svg {
+    @apply shrink-0;
+  }
+  p {
+    line-height: 1.9;
+    color: var(--muted);
+    margin: 0;
+  }
+  h1,
+  h2,
+  h3 {
+    margin: 0;
+    font-weight: 550;
+    letter-spacing: -0.045em;
+  }
+  h1 {
+    font-size: clamp(50px, 6.5vw, 88px);
+    line-height: 1.22;
+    letter-spacing: -0.065em;
+  }
+  h2 {
+    font-size: clamp(32px, 4.5vw, 56px);
+    line-height: 1.3;
+    @apply whitespace-pre-line;
+  }
+  h3 {
+    font-size: 23px;
+    line-height: 1.5;
+    letter-spacing: -0.025em;
+  }
+  .shell {
+    width: min(1200px, calc(100% - 96px));
+    margin-inline: auto;
+  }
+  .skip-link {
+    @apply fixed;
+    top: -100px;
+    z-index: 100;
+    background: var(--accent);
+    color: var(--accent-ink);
+    padding: 14px;
+  }
+  .skip-link:focus {
+    top: 0;
+  }
+  .button {
+    @apply inline-flex items-center justify-center;
+    gap: 22px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    border: 1px solid transparent;
+    border-radius: 50px;
+    padding: 16px 25px;
+    font-size: 14px;
+    @apply font-semibold;
+    transition:
+      transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1),
+      filter 0.25s,
+      box-shadow 0.25s;
+  }
+  .button.small {
+    padding: 10px 17px;
+    gap: 12px;
+    font-size: 12px;
+  }
+  .text-link {
+    @apply inline-flex;
+    gap: 18px;
+    @apply items-center;
+    font-size: 14px;
+  }
+  .icon-button {
+    border: 0;
+    background: none;
+    padding: 6px;
+  }
+  .icon-button,
+  .language {
+    min-width: 44px;
+    min-height: 44px;
+    @apply inline-grid place-items-center;
+  }
+  .tiny-dot {
+    @apply inline-block;
+    width: 5px;
+    height: 5px;
+    background: var(--accent);
+    border-radius: 50%;
+    box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 44%, transparent);
+    @apply shrink-0;
+  }
+  .section-heading p {
+    max-width: 460px;
+    margin-top: 24px;
+    font-size: 15px;
+  }
+  .section-kicker {
+    @apply block;
+    color: var(--accent);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    margin-bottom: 22px;
+  }
+  @media (max-width: 1050px) {
+    .shell {
+      width: calc(100% - 64px);
+    }
+    .section-heading h2 {
+      font-size: 40px;
+    }
+  }
+  @media (max-width: 760px) {
+    :root {
+      --header-h: 60px;
+    }
+    .shell {
+      width: calc(100% - 40px);
+    }
+    h2,
+    .section-heading h2 {
+      font-size: 34px;
+    }
+    .section-heading p {
+      font-size: 13px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation: none !important;
+      transition: none !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/*
+ * 导航顶部透明，不加分隔线；滚动后由两层伪元素承托模糊并交叉淡入。
+ * 首屏层用半透明底色、不增饱和并向下渐隐，融入着色的 Shader 底；
+ * 正文层以 84% 页面底色承托模糊，避免下方彩色内容被饱和放大成色块。
+ */
+/* 英文标题在首页与子页沿用同一字号上限和字距，优先级高于页面默认标题。 */
+html[lang="en"] h1 {
+  font-size: clamp(48px, 5.2vw, 72px);
+  letter-spacing: -0.065em;
+}
+html[lang="en"] h2 {
+  letter-spacing: -0.06em;
+}
+@media (max-width: 760px) {
+  html[lang="en"] h1 {
+    font-size: clamp(40px, 10vw, 62px);
+  }
+}
+
+.nav-wrap {
+  @apply fixed;
+  inset: 0 0 auto;
+  top: 0;
+  z-index: 20;
+  padding-top: env(safe-area-inset-top);
+}
+.nav-wrap::before,
+.nav-wrap::after {
+  content: "";
+  @apply absolute;
+  inset: 0;
+  z-index: -1;
+  @apply pointer-events-none opacity-0;
+  transition: opacity 0.3s;
+}
+.nav-wrap::before {
+  bottom: -28px;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  -webkit-mask-image: linear-gradient(#000 60%, transparent);
+  mask-image: linear-gradient(#000 60%, transparent);
+}
+.nav-wrap::after {
+  background: color-mix(in srgb, var(--bg) 84%, transparent);
+  -webkit-backdrop-filter: saturate(1.8) blur(20px);
+  backdrop-filter: saturate(1.8) blur(20px);
+}
+.nav-wrap[data-scrolled="true"][data-zone="hero"]::before,
+.nav-wrap[data-scrolled="true"][data-zone="content"]::after {
+  @apply opacity-100;
+}
+.nav {
+  height: var(--header-h);
+  @apply flex items-center justify-between;
+  gap: 30px;
+}
+.brand {
+  @apply flex;
+  gap: 10px;
+  @apply items-center;
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.6px;
+}
+.brand img {
+  border-radius: 9px;
+}
+.nav-links,
+.nav-actions {
+  @apply flex;
+  gap: 30px;
+  @apply items-center;
+}
+.nav-links {
+  font-size: 13px;
+  color: var(--muted);
+}
+.nav-links a {
+  @apply whitespace-nowrap;
+}
+.nav-links a[aria-current="page"] {
+  color: var(--accent);
+  font-weight: 550;
+}
+.nav-links a:hover {
+  color: var(--accent);
+}
+.nav-actions {
+  gap: 16px;
+  font-size: 12px;
+}
+#menu-toggle,
+.mobile-menu {
+  @apply hidden;
+}
+.nav-wrap:not([data-menu="true"]) .menu-icon-close,
+.nav-wrap[data-menu="true"] .menu-icon-open {
+  @apply hidden;
+}
+@media (max-width: 1050px) {
+  .nav-links {
+    @apply hidden;
+  }
+  #menu-toggle {
+    @apply inline-grid;
+  }
+  .nav-wrap[data-menu="true"]::before {
+    @apply opacity-0;
+  }
+  .nav-wrap[data-menu="true"]::after {
+    @apply opacity-100;
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+  }
+  .mobile-menu {
+    @apply absolute;
+    inset: 100% 0 auto;
+    @apply grid;
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    -webkit-backdrop-filter: saturate(1.8) blur(20px);
+    backdrop-filter: saturate(1.8) blur(20px);
+    box-shadow: 0 12px 32px -14px var(--shadow);
+    max-height: calc(100svh - var(--header-h) - env(safe-area-inset-top));
+    overflow-y: auto;
+    @apply opacity-0;
+    transform: translateY(-6px);
+    transform-origin: top center;
+    @apply pointer-events-none invisible;
+    transition:
+      opacity 0.22s cubic-bezier(0.2, 0.7, 0.2, 1),
+      transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1),
+      visibility 0s linear 0.22s;
+  }
+  .nav-wrap[data-menu="true"] .mobile-menu {
+    @apply opacity-100;
+    transform: translateY(0);
+    @apply pointer-events-auto visible;
+    transition:
+      opacity 0.22s cubic-bezier(0.2, 0.7, 0.2, 1),
+      transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1),
+      visibility 0s linear 0s;
+  }
+  .mobile-menu-inner {
+    @apply grid;
+    gap: 16px;
+    padding: 8px 0 24px;
+  }
+  .mobile-menu-links {
+    @apply grid;
+    gap: 2px;
+  }
+  .mobile-menu-links a {
+    @apply relative;
+    min-height: 44px;
+    padding: 10px 0 10px 14px;
+    @apply flex items-center;
+    font-size: 16px;
+  }
+  .mobile-menu-links a::before {
+    content: "";
+    @apply absolute;
+    left: 0;
+    top: 12px;
+    bottom: 12px;
+    width: 2px;
+    background: var(--accent);
+    transform: scaleY(0);
+    transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .mobile-menu-links a[aria-current="page"] {
+    color: var(--accent);
+    font-weight: 550;
+  }
+  .mobile-menu-links a[aria-current="page"]::before {
+    transform: none;
+  }
+  .mobile-menu-foot {
+    @apply hidden;
+  }
+}
+@media (max-width: 760px) {
+  .nav {
+    gap: 12px;
+  }
+  .nav .brand {
+    font-size: 17px;
+    gap: 8px;
+  }
+  .brand img {
+    width: 28px;
+    height: 28px;
+  }
+  .nav-actions {
+    gap: 6px;
+  }
+  .nav-actions > .button {
+    @apply hidden;
+  }
+  .mobile-menu-foot {
+    @apply flex;
+    padding-top: 4px;
+  }
+  .mobile-menu-cta {
+    width: fit-content;
+    min-height: 44px;
+  }
+}
+
+/* 主题按钮只显示当前偏好的图标；未设置偏好时视为跟随系统。 */
+.theme-toggle .theme-icon {
+  @apply hidden;
+  grid-area: 1 / 1;
+}
+:root:not([data-theme-preference="light"], [data-theme-preference="dark"]) .theme-icon[data-for="system"],
+:root[data-theme-preference="light"] .theme-icon[data-for="light"],
+:root[data-theme-preference="dark"] .theme-icon[data-for="dark"] {
+  @apply block;
+}
+/* 圆形揭示：新主题帧由脚本裁剪扩散，关闭默认的交叉淡化。 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+.footer {
+  @apply grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  @apply items-start;
+  gap: 48px;
+  padding-block: 56px calc(56px + env(safe-area-inset-bottom));
+  border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  font-size: 13px;
+  color: var(--muted);
+}
+.footer-brand {
+  @apply grid;
+  gap: 10px;
+  justify-items: start;
+}
+.footer-brand .brand {
+  color: var(--text);
+  font-size: 19px;
+}
+.footer-brand .brand img {
+  width: 28px;
+  height: 28px;
+}
+.footer-group h3 {
+  font-size: 12px;
+  @apply font-semibold;
+  letter-spacing: 0.06em;
+  color: var(--text);
+  margin: 0 0 12px;
+}
+.footer-group ul {
+  @apply list-none;
+  margin: 0;
+  padding: 0;
+  @apply grid;
+  gap: 4px;
+}
+.footer-group a {
+  @apply inline-flex items-center;
+  min-height: 36px;
+  color: var(--muted);
+}
+.footer-group a[aria-current="page"] {
+  color: var(--accent);
+  font-weight: 550;
+}
+.footer a:hover {
+  color: var(--accent);
+}
+@media (max-width: 760px) {
+  .footer {
+    grid-template-columns: 1fr;
+    gap: 32px;
+    padding-block: 40px calc(40px + env(safe-area-inset-bottom));
+  }
+  .footer-brand .brand {
+    min-height: 44px;
+  }
+  .footer-group ul {
+    gap: 2px;
+  }
+  .footer-group a {
+    min-height: 44px;
+    padding-inline: 2px;
+    font-size: 14px;
+  }
+}
+
+/*
+ * 悬停与按压细节。悬停只在有精确指针的设备上生效（避免触屏点按后残留悬停态），键盘聚焦复用同一表现；
+ * 减少动态时基础样式统一关闭过渡与动画，只保留颜色等即时变化。
+ */
+@keyframes arrow-drop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+}
+@keyframes scroll-cue {
+  0% {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* 箭头与图标统一过渡。 */
+.button svg,
+.text-link svg,
+.mobile-menu svg,
+.icon-button svg {
+  transition:
+    transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1),
+    color 0.2s;
+}
+.text-link,
+.language,
+.footer a,
+.nav-links a,
+.faq-trigger,
+.changelog-setup summary,
+.manifest-card summary,
+.mobile-menu-links a {
+  transition:
+    color 0.2s,
+    background-color 0.2s;
+}
+.icon-button,
+.language {
+  border-radius: 50%;
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
+.nav-links a {
+  @apply relative;
+}
+.nav-links a::after {
+  content: "";
+  @apply absolute;
+  inset: auto 0 -6px;
+  height: 1px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: right center;
+  transition: transform 0.3s;
+}
+.faq-mark,
+.changelog-setup-mark {
+  transition:
+    transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1),
+    color 0.2s;
+}
+
+/* 按压：主按钮轻微下沉，给出点击确认。 */
+.button:active {
+  transform: translateY(0) scale(0.97);
+  filter: brightness(0.96);
+  transition-duration: 0.08s;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  /* 主按钮上浮并投出主题绿柔光。 */
+  .button:hover {
+    filter: brightness(1.1);
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px -12px color-mix(in srgb, var(--accent) 85%, transparent);
+  }
+  .button:active {
+    transform: translateY(0) scale(0.97);
+  }
+  /* 下载：托盘不动，箭头循环下落提示下载；外链箭头朝右上探出。 */
+  .button:hover .lucide-download path:not(:nth-child(2)) {
+    animation: arrow-drop 0.9s ease-in-out infinite;
+  }
+  .button:hover .lucide-arrow-up-right,
+  .text-link:hover .lucide-arrow-up-right,
+  .mobile-menu a:hover .lucide-arrow-up-right {
+    transform: translate(3px, -3px);
+  }
+  .changelog-back:hover svg {
+    transform: translateX(-3px);
+  }
+  .text-link:hover,
+  .footer a:hover,
+  .nav-links a:hover,
+  .changelog-tag-link:hover,
+  .manifest-card summary:hover {
+    color: var(--accent);
+  }
+  .nav-links a:hover::after {
+    transform: scaleX(1);
+    transform-origin: left center;
+  }
+  /* 导航图标按钮与语言切换：圆形底色反馈。 */
+  .icon-button:hover,
+  .language:hover {
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+  }
+  .theme-toggle:hover .theme-icon {
+    transform: rotate(-15deg);
+  }
+  .mobile-menu-links a:hover {
+    color: var(--accent);
+  }
+  /* 常见问题与启用步骤：文字变为主题绿，加号放大。 */
+  .faq-trigger:hover,
+  .changelog-setup summary:hover {
+    color: var(--accent);
+  }
+  .faq-trigger:hover .faq-mark,
+  .changelog-setup summary:hover .changelog-setup-mark {
+    transform: scale(1.15);
+  }
+  .faq-trigger[aria-expanded="true"]:hover .faq-mark,
+  .changelog-setup[open] summary:hover .changelog-setup-mark {
+    transform: rotate(45deg) scale(1.15);
+  }
+  /* 运行方式：悬停项的图标恢复原色。 */
+  .backend-card:hover .backend-symbol {
+    filter: none;
+  }
+  /* 探索入口：滚轮点循环下滑。 */
+  .explore:hover {
+    color: var(--text);
+  }
+  .explore:hover .scroll-mark::before {
+    animation: scroll-cue 1.2s ease-in-out infinite;
+  }
+}
+
+/* 键盘聚焦复用悬停表现中的位移提示。 */
+.button:focus-visible .lucide-arrow-up-right,
+.text-link:focus-visible .lucide-arrow-up-right {
+  transform: translate(3px, -3px);
+}
+.icon-button:focus-visible,
+.language:focus-visible {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
