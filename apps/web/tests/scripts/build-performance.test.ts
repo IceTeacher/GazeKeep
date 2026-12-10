@@ -34,16 +34,21 @@ test("Three.js 分块以 modulepreload 提前请求，只注入一次且不影�
   expect(injectModulePreload(redirect, ["/_astro/three.module.abc.js"])).toBe(redirect);
 });
 
-test("Three.js 与站点入口分块会作为首帧并行预加载候选被选出", () => {
-  const assets = ["Website.astro_astro_type_script_index_0_lang.abc.js", "three.module.xyz.js", "js.other.js"];
-  const page = `<script type="module" src="/_astro/Website.astro_astro_type_script_index_0_lang.abc.js"></script>`;
-  expect(selectFirstFramePreloads(assets, page)).toEqual([
-    "/_astro/Website.astro_astro_type_script_index_0_lang.abc.js",
+test("仅首页预加载页面入口与 Three.js 分块", () => {
+  const assets = ["HomePage.astro_astro_type_script_index_0_lang.abc.js", "three.module.xyz.js", "js.other.js"];
+  const home = `<html lang="zh" data-page="home"><script type="module" src="/_astro/HomePage.astro_astro_type_script_index_0_lang.abc.js"></script></html>`;
+  expect(selectFirstFramePreloads(assets, home)).toEqual([
+    "/_astro/HomePage.astro_astro_type_script_index_0_lang.abc.js",
     "/_astro/three.module.xyz.js",
   ]);
-  expect(
-    selectFirstFramePreloads(assets, `<script type="module" src="/_astro/ChangelogPage.def.js"></script>`),
-  ).toEqual(["/_astro/three.module.xyz.js"]);
+  for (const subpage of ["compatibility", "changelog"]) {
+    expect(
+      selectFirstFramePreloads(
+        assets,
+        `<html lang="zh" data-page="${subpage}"><script type="module" src="/_astro/subpage.js"></script></html>`,
+      ),
+    ).toEqual([]);
+  }
 });
 
 test("页面内图标与 favicon 使用小尺寸资源", async () => {
@@ -63,7 +68,7 @@ test("页面内图标与 favicon 使用小尺寸资源", async () => {
 
 test("主页复用并预加载 KMP 子集字体，与预渲染样式 @font-face 同源同属性避免重复下载", async () => {
   const layout = await readFile(new URL("../../src/layouts/BaseLayout.astro", import.meta.url), "utf8");
-  const css = await readFile(new URL("../../src/styles/sections/showcase-preview.css", import.meta.url), "utf8");
+  const css = await readFile(new URL("../../src/features/home/home.css", import.meta.url), "utf8");
   const expectedPath = "/kmp-showcase/wasm/composeResources/gazekeep.shared.generated.resources/files/showcase_cjk.otf";
   expect(layout).toContain(`page === "home"`);
   expect(layout).toContain(`rel="preload"`);

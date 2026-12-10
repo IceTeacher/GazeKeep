@@ -1,7 +1,7 @@
 ---
-import ChangelogPage from "../../components/ChangelogPage.astro";
-import { en } from "../../data/en";
-import { zh } from "../../data/zh";
+import ChangelogPage from "../../features/changelog/ChangelogPage.astro";
+import { en } from "../../i18n/en";
+import { zh } from "../../i18n/zh";
 export function getStaticPaths() {
   return [{ params: { lang: "zh" } }, { params: { lang: "en" } }];
 }

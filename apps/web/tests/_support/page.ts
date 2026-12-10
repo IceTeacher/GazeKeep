@@ -1,5 +1,8 @@
 import { inject } from "vitest";
-import "../../src/styles/global.css";
+import "../../src/styles/tailwind.css";
+import "../../src/features/home/home.css";
+import "../../src/features/changelog/changelog.css";
+import "../../src/features/roadmap/roadmap.css";
 
 export type ShowcaseControl = {
   mode: "ready" | "error" | "silent";
@@ -51,8 +54,8 @@ export async function mountWebsite(
   (window as FixtureWindow).__showcaseFixture = showcase;
   document.body.innerHTML = page.body;
   scrollTo(0, 0);
-  const { initWebsite } = await import("../../src/scripts/orchestrator.ts");
-  initWebsite();
+  const { initHome } = await import("../../src/features/home/showcase/init-home.ts");
+  initHome();
   return {
     showcase,
     unmount: createUnmount(initialUrl),
@@ -69,7 +72,7 @@ export async function mountChangelog(lang: "zh" | "en", { theme = "dark" as "dar
   applyTestTheme(theme);
   document.body.innerHTML = page.body;
   scrollTo(0, 0);
-  const { initSubpage } = await import("../../src/scripts/subpage.ts");
+  const { initSubpage } = await import("../../src/lib/site/subpage.ts");
   initSubpage("changelog");
   return {
     unmount: createUnmount(initialUrl),
@@ -86,8 +89,8 @@ export async function mountCompatibility(lang: "zh" | "en", { theme = "dark" as 
   applyTestTheme(theme);
   document.body.innerHTML = page.body;
   scrollTo(0, 0);
-  const { initSubpage } = await import("../../src/scripts/subpage.ts");
-  initSubpage("compatibility");
+  const { initRoadmap } = await import("../../src/features/roadmap/compatibility-filter.ts");
+  initRoadmap();
   return {
     unmount: createUnmount(initialUrl),
   };

@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
-import { mapPlanePoint, PHONE, projectPlane, unmapPlanePoint } from "../../src/scripts/phone-geometry.ts";
+import { mapPlanePoint, PHONE, projectPlane, unmapPlanePoint } from "../../src/features/home/device/phone-geometry.ts";
 import { mountWebsite, nextFrame, scrollToY, SHOWCASE_TIMEOUT } from "../_support/page.ts";
 
 let site: Awaited<ReturnType<typeof mountWebsite>> | undefined;

@@ -1,7 +1,6 @@
 ---
-import type { SiteContent } from "../../data/schema";
-import { site } from "../../data/site.config";
-import { sections } from "../../data/sections";
+import type { SiteContent } from "../../i18n/content";
+import { navigationSections, site } from "../../config/site";
 interface Props {
   content: SiteContent;
   current?: "home" | "changelog" | "compatibility";
@@ -25,20 +24,20 @@ const langHref =
       <img src="/app-icon-192.webp" width="28" height="28" alt="" loading="lazy" decoding="async" />
       <span>GazeKeep</span>
     </a>
-    <p class="footer-tagline" data-footer-tagline>
+    <p class="footer-tagline text-[14px] [line-height:1.6] text-text" data-footer-tagline>
       {c.ui.tagline}
     </p>
-    <p class="footer-meta" data-footer-meta>
+    <p class="footer-meta text-[12px] [line-height:1.6] text-muted" data-footer-meta>
       {c.footer.openSource}
     </p>
   </div>
-  <div class="footer-groups">
+  <div class="footer-groups grid grid-cols-[repeat(2,minmax(0,1fr))] gap-[32px] mobile:gap-[20px]">
     <div class="footer-group">
       <h3 data-footer-nav-title>{c.footer.navTitle}</h3>
       <ul>
         {c.nav.map((name, i) => (
           <li>
-            <a href={sectionHref(sections[i])} data-nav-section={sections[i]}>
+            <a href={sectionHref(navigationSections[i])} data-nav-section={navigationSections[i]}>
               {name}
             </a>
           </li>

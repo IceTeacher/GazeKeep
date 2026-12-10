@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
-import { en } from "../../src/data/en.ts";
-import { zh } from "../../src/data/zh.ts";
+import { en } from "../../src/i18n/en.ts";
+import { zh } from "../../src/i18n/zh.ts";
 import { mountWebsite } from "../_support/page.ts";
 
 let site: Awaited<ReturnType<typeof mountWebsite>> | undefined;

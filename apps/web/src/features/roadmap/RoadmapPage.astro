@@ -1,0 +1,160 @@
+---
+import "./roadmap.css";
+import { Image } from "astro:assets";
+import ArrowDown from "@lucide/astro/icons/arrow-down";
+import ArrowUpRight from "@lucide/astro/icons/arrow-up-right";
+import diagnosticsZh from "../../../../../docs/assets/screenshot-diagnostics.png";
+import diagnosticsEn from "../../../../../docs/assets/screenshot-diagnostics-en.png";
+import homeZh from "../../../../../docs/assets/screenshot-home.png";
+import homeEn from "../../../../../docs/assets/screenshot-home-en.png";
+import settingsZh from "../../../../../docs/assets/screenshot-settings.png";
+import settingsEn from "../../../../../docs/assets/screenshot-settings-en.png";
+import appsZh from "../../../../../docs/assets/screenshot-apps.png";
+import appsEn from "../../../../../docs/assets/screenshot-apps-en.png";
+import type { SiteContent } from "../../i18n/content";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import CompatibilityRecords from "./CompatibilityRecords.astro";
+import SiteFooter from "../../components/site/SiteFooter.astro";
+import SiteHeader from "../../components/site/SiteHeader.astro";
+
+interface Props {
+  content: SiteContent;
+}
+const { content: c } = Astro.props;
+const r = c.roadmap;
+const isZh = c.locale === "zh";
+const featuredVersion = "v1.2.0";
+---
+
+<BaseLayout content={c} page="compatibility">
+  <a class="skip-link" href="#main">
+    {c.ui.skip}
+  </a>
+  <SiteHeader content={c} current="compatibility" />
+  <main
+    id="main"
+    class="roadmap-page shell pt-[calc(var(--header-h)_+_env(safe-area-inset-top)_+_clamp(40px,5vw,76px))] pb-[clamp(72px,10vw,144px)]"
+  >
+    <header class="roadmap-hero">
+      <div class="roadmap-intro">
+        <h1>{r.heading}</h1>
+        <p>{r.intro}</p>
+      </div>
+      <nav class="roadmap-jumps" aria-label={r.pageNav}>
+        <a href="#released">
+          {r.releasedTitle}
+          <ArrowDown aria-hidden="true" size={15} />
+        </a>
+        <a href="#planned">
+          {r.plannedTitle}
+          <ArrowDown aria-hidden="true" size={15} />
+        </a>
+        <a href="#compatibility">
+          {c.compatibility.devicesTitle}
+          <ArrowDown aria-hidden="true" size={15} />
+        </a>
+      </nav>
+    </header>
+
+    <section
+      id="released"
+      class="roadmap-release grid min-h-[clamp(360px,33vw,422px)] grid-cols-[0.94fr_1.06fr] rounded-[22px] [color:var(--roadmap-release-ink)] [background:var(--roadmap-release-bg)] mobile:grid-cols-[1fr]"
+      aria-labelledby="roadmap-release-title"
+    >
+      <div class="roadmap-release-copy">
+        <h2 id="roadmap-release-title">{r.featured.title}</h2>
+        <p class="roadmap-release-version">
+          {r.releasedTitle} / {featuredVersion}
+        </p>
+        <p>{r.featured.text}</p>
+        <a class="roadmap-release-link mt-[18px]" href={`/${c.locale}/changelog/#${featuredVersion}`}>
+          {r.releaseNotes.replace("{version}", featuredVersion)}
+          <ArrowUpRight aria-hidden="true" size={17} />
+        </a>
+      </div>
+      <div class="roadmap-release-art">
+        <Image
+          class="roadmap-screen roadmap-screen-home absolute top-[16%] left-[12%] block h-[auto] w-[min(47%,285px)] [transform-origin:top_left] [transform:rotate(-9deg)] rounded-[clamp(12px,2vw,26px)] mobile:left-[12%] mobile:w-[min(54%,260px)]"
+          src={isZh ? homeZh : homeEn}
+          width={440}
+          alt=""
+          loading="eager"
+        />
+        <Image
+          class="roadmap-screen roadmap-screen-diagnostics absolute top-[12%] left-[42%] block h-[auto] w-[min(47%,285px)] [transform-origin:top_left] [transform:rotate(7deg)] rounded-[clamp(12px,2vw,26px)] mobile:left-[43%] mobile:w-[min(54%,260px)]"
+          src={isZh ? diagnosticsZh : diagnosticsEn}
+          width={540}
+          alt={r.featured.screenshotAlt}
+          loading="eager"
+          fetchpriority="high"
+        />
+      </div>
+    </section>
+
+    <section
+      id="planned"
+      class="roadmap-chapter roadmap-planned mt-[clamp(64px,7.5vw,108px)] grid grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)] gap-[clamp(24px,6vw,92px)] mobile:grid-cols-[1fr]"
+      aria-labelledby="roadmap-planned-title"
+    >
+      <header>
+        <h2 id="roadmap-planned-title">{r.plannedTitle}</h2>
+        <p>{r.plannedIntro}</p>
+      </header>
+      <ul class="roadmap-plans">
+        {r.planned.map((item) => (
+          <li>
+            <span
+              class="roadmap-plan-marker mt-[8px] block h-[11px] w-[11px] rounded-[50%] [border:2px_solid_var(--roadmap-accent)]"
+              aria-hidden="true"
+            ></span>
+            <div>
+              <h3>{item.title}</h3>
+              <p>{item.text}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <section
+      id="history"
+      class="roadmap-chapter roadmap-history mt-[clamp(64px,7.5vw,108px)] grid grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)] gap-[clamp(24px,6vw,92px)] rounded-[22px] bg-panel [padding:clamp(24px,4.5vw,58px)] mobile:grid-cols-[1fr]"
+      aria-labelledby="roadmap-history-title"
+    >
+      <header>
+        <h2 id="roadmap-history-title">{r.historyTitle}</h2>
+        <a class="roadmap-inline-link" href={`/${c.locale}/changelog/`}>
+          {r.allReleases}
+          <ArrowUpRight size={15} aria-hidden="true" />
+        </a>
+        <div class="roadmap-history-art mt-[15px] grid max-w-[360px] grid-cols-[1fr_1fr] gap-[8px]">
+          <Image
+            class="roadmap-history-settings"
+            src={isZh ? settingsZh : settingsEn}
+            width={390}
+            alt={r.historyAlt.settings}
+          />
+          <Image class="roadmap-history-apps" src={isZh ? appsZh : appsEn} width={390} alt={r.historyAlt.apps} />
+        </div>
+      </header>
+      <ol class="roadmap-history-list">
+        {r.history.map((item) => (
+          <li>
+            <span class="roadmap-history-version">{item.version}</span>
+            <div>
+              <h3>{item.title}</h3>
+              <p>{item.text}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+
+    <CompatibilityRecords content={c} />
+  </main>
+  <SiteFooter content={c} current="compatibility" />
+  <script>
+    import { initRoadmap } from "./compatibility-filter";
+    initRoadmap();
+  </script>
+</BaseLayout>

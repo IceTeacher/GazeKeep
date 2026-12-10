@@ -104,7 +104,7 @@
         "$TURBO_ROOT$/apps/app/shared/src/commonMain/composeResources/values-en/strings.xml",
         "$TURBO_ROOT$/docs/product.md"
       ],
-      "outputs": ["src/data/privacy.generated.json"]
+      "outputs": ["src/i18n/privacy.generated.json"]
     },
     "web#build:site": {
       "dependsOn": ["sync:privacy"],

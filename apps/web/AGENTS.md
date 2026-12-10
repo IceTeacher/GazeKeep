@@ -5,9 +5,9 @@
 ## 工程约束
 
 - **零 React / 零孤岛水合**：保持纯 Astro 组件与原生 TypeScript 脚本调度，不引入 React/Vue/Svelte 运行时。
-- **单一真源同步**：中英文数据位于 `src/data/{zh,en}.ts`；隐私三句由 `scripts/sync-kmp-strings.ts` 从 `apps/app/shared` 的 Compose 资源同步并与 [产品真源](../../docs/product.md#隐私文案真源) 校验；更新日志页由 `src/data/changelog.ts` 直接解析根 [docs/CHANGELOG.md](../../docs/CHANGELOG.md) 与 [docs/CHANGELOG.en.md](../../docs/CHANGELOG.en.md)。
+- **单一真源同步**：中英文数据位于 `src/i18n/{zh,en}.ts`；隐私三句由 `scripts/sync-kmp-strings.ts` 从 `apps/app/shared` 的 Compose 资源同步并与 [产品真源](../../docs/product.md#隐私文案真源) 校验；更新日志页由 `src/features/changelog/changelog.ts` 直接解析根 [docs/CHANGELOG.md](../../docs/CHANGELOG.md) 与 [docs/CHANGELOG.en.md](../../docs/CHANGELOG.en.md)。
 - **构建产物与统计边界**：`public/kmp-showcase/` 与同步生成的隐私文件由 `pnpm --filter web build` 生成，禁止提交入库；保留 `apps/app/kotlin-js-store/` 下的 Yarn 锁文件。站点统计仅使用经 `edge-functions/stats/` 同站代理的自建 Umami，不启用 Partytown，不影响 App 零网络承诺。
-- **样式入口**：`src/styles/tailwind.css` 是 `oxfmt` Tailwind 类名排序读取的唯一入口样式表，不得在其中引入其他局部样式文件。
+- **样式入口**：`src/styles/tailwind.css` 是 `oxfmt` Tailwind 类名排序读取的唯一入口样式表，不得在其中引入其他局部样式文件。静态样式优先使用 Astro 模板中的 Tailwind 工具类。页面入口直接加载需要多元素协作的样式，例如手机投影、滚动吸附与状态动画，局部样式通过 `@reference` 引用 Tailwind 主题。
 
 ## 验证门禁
 

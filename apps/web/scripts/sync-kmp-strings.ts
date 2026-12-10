@@ -13,7 +13,7 @@ export interface SyncPrivacyOptions {
 
 const DEFAULT_RESOURCES_ROOT = new URL("../../app/shared/src/commonMain/composeResources/", import.meta.url);
 const DEFAULT_POLICY_URL = new URL("../../../docs/product.md", import.meta.url);
-const DEFAULT_OUTPUT_URL = new URL("../src/data/privacy.generated.json", import.meta.url);
+const DEFAULT_OUTPUT_URL = new URL("../src/i18n/privacy.generated.json", import.meta.url);
 
 export async function syncPrivacyFile({
   resourcesRoot = DEFAULT_RESOURCES_ROOT,

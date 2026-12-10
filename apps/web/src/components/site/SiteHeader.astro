@@ -1,7 +1,6 @@
 ---
-import type { SiteContent } from "../../data/schema";
-import { site } from "../../data/site.config";
-import { sections } from "../../data/sections";
+import type { SiteContent } from "../../i18n/content";
+import { navigationSections, site } from "../../config/site";
 import ThemeToggle from "./ThemeToggle.astro";
 import ArrowUpRight from "@lucide/astro/icons/arrow-up-right";
 import Menu from "@lucide/astro/icons/menu";
@@ -31,7 +30,7 @@ const langHref =
     </a>
     <div class="nav-links">
       {c.nav.map((name, i) => (
-        <a href={sectionHref(sections[i])} data-nav-section={sections[i]}>
+        <a href={sectionHref(navigationSections[i])} data-nav-section={navigationSections[i]}>
           {name}
         </a>
       ))}
@@ -73,7 +72,7 @@ const langHref =
     <div class="mobile-menu-inner shell">
       <div class="mobile-menu-links">
         {c.nav.map((name, i) => (
-          <a href={sectionHref(sections[i])} data-nav-section={sections[i]}>
+          <a href={sectionHref(navigationSections[i])} data-nav-section={navigationSections[i]}>
             <span>{name}</span>
           </a>
         ))}
