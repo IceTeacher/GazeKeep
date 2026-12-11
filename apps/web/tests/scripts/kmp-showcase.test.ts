@@ -40,7 +40,9 @@ test("展示包构建对入口脚本生成稳定指纹、仅预加载被引用 w
     hasStrings: true,
   });
   expect(preloads).toContain(`<link rel="modulepreload" href="./${hashed}" />`);
-  expect(preloads).toContain(`<link rel="preload" as="fetch" crossorigin="anonymous" href="./app.wasm" />`);
+  expect(preloads).not.toContain('as="fetch"');
+  expect(preloads).toContain("./app.wasm");
+  expect(preloads).toContain("./skiko-abc.wasm");
   expect(preloads).toContain("showcase_cjk.otf");
   expect(preloads).toContain("strings.commonMain.cvr");
 
@@ -51,6 +53,83 @@ test("展示包构建对入口脚本生成稳定指纹、仅预加载被引用 w
   );
   expect(rendered).toContain(`<script type="module" src="./${hashed}"></script>`);
   expect(() => renderShowcaseIndex("<html><!--SHOWCASE_ENTRY--></html>", preloads, hashed)).toThrow(/SHOWCASE_PRELOAD/);
+});
+
+test("展示预加载脚本在无 link[as=fetch] 下通过单次 fetch 复用响应，避免 Safari 重复下载", async () => {
+  const preloads = buildShowcasePreloads({
+    entry: "shared.deadbeef.js",
+    wasmFiles: ["app.wasm"],
+    hasFont: true,
+    hasStrings: true,
+  });
+  const scriptMatch = /<script>([\s\S]*?)<\/script>/.exec(preloads);
+  expect(scriptMatch).toBeTruthy();
+
+  const networkCalls: Array<{ url: string; init?: unknown }> = [];
+  const okUrls = new Set([
+    "https://example.test/kmp-showcase/wasm/app.wasm",
+    "https://example.test/kmp-showcase/wasm/composeResources/gazekeep.shared.generated.resources/values-en/strings.commonMain.cvr",
+  ]);
+  const origFetch = async (input: string | URL, init?: unknown) => {
+    const url = new URL(String(input), "https://example.test/kmp-showcase/wasm/index.html").href;
+    networkCalls.push({ url, init });
+    if (url.endsWith("showcase_cjk.otf") && networkCalls.filter((c) => c.url === url).length === 1) {
+      throw new Error("transient prefetch error");
+    }
+    return { ok: okUrls.has(url) || url.endsWith("showcase_cjk.otf"), url };
+  };
+  const win: Record<string, unknown> = {
+    fetch: origFetch,
+    parent: null,
+    location: { href: "https://example.test/kmp-showcase/wasm/index.html?lang=en", search: "?lang=en" },
+    navigator: { language: "zh-CN" },
+    document: { documentElement: { lang: "" } },
+    URL,
+    URLSearchParams,
+    Map,
+  };
+  win.parent = win;
+  vm.runInNewContext(scriptMatch![1], win);
+
+  // 立即并行预取 app.wasm、showcase_cjk.otf 与英文 values-en/strings.commonMain.cvr
+  expect(networkCalls.map((c) => c.url)).toEqual([
+    "https://example.test/kmp-showcase/wasm/app.wasm",
+    "https://example.test/kmp-showcase/wasm/composeResources/gazekeep.shared.generated.resources/files/showcase_cjk.otf",
+    "https://example.test/kmp-showcase/wasm/composeResources/gazekeep.shared.generated.resources/values-en/strings.commonMain.cvr",
+  ]);
+
+  const wrappedFetch = win.fetch as (
+    input: string | URL,
+    init?: Record<string, unknown>,
+  ) => Promise<{ ok: boolean; url: string }>;
+  // 首次消费直接复用预取，不增加网络请求
+  const wasmRes = await wrappedFetch("https://example.test/kmp-showcase/wasm/app.wasm", { credentials: "same-origin" });
+  expect(wasmRes.ok).toBe(true);
+  expect(networkCalls).toHaveLength(3);
+
+  // 带 AbortSignal 的 Compose 请求同样复用预取
+  const controller = new AbortController();
+  const cvrRes = await wrappedFetch(
+    "./composeResources/gazekeep.shared.generated.resources/values-en/strings.commonMain.cvr",
+    {
+      signal: controller.signal,
+    },
+  );
+  expect(cvrRes.ok).toBe(true);
+  expect(networkCalls).toHaveLength(3);
+
+  // 预取异常的字体自动回退到原生 fetch，不阻断也不抛未捕获异常
+  const fontRes = await wrappedFetch("./composeResources/gazekeep.shared.generated.resources/files/showcase_cjk.otf");
+  expect(fontRes.ok).toBe(true);
+  expect(networkCalls).toHaveLength(4);
+
+  // 二次请求或已中止请求回退到原生 fetch
+  await wrappedFetch("https://example.test/kmp-showcase/wasm/app.wasm");
+  expect(networkCalls).toHaveLength(5);
+  const aborted = new AbortController();
+  aborted.abort();
+  await wrappedFetch("https://example.test/kmp-showcase/wasm/app.wasm", { signal: aborted.signal });
+  expect(networkCalls).toHaveLength(6);
 });
 
 test("展示资源复制只保留运行时实际引用的 wasm/mjs，剔除 source map、重复 skiko.wasm 与未用图标", () => {

@@ -57,22 +57,25 @@ export function shouldCopyShowcaseAsset(
   return true;
 }
 
+function buildPrefetchScript(urls: readonly string[], hasStrings: boolean): string {
+  const staticList = JSON.stringify(urls.map((file) => (file.startsWith("./") ? file : `./${file}`)));
+  const stringsSnippet = hasStrings
+    ? `var l="zh";try{l=new URLSearchParams(location.search).get("lang")||(g.parent&&g.parent.document&&g.parent.document.documentElement.lang)||navigator.language||"zh"}catch(e){}list=list.concat("./composeResources/gazekeep.shared.generated.resources/"+(String(l).toLowerCase().startsWith("en")?"values-en":"values")+"/strings.commonMain.cvr");`
+    : "";
+  // Safari/WebKit 对 <link rel="preload" as="fetch"> 与同源 fetch() 的缓存分区不匹配，会触发二次完整下载；
+  // 改由内联脚本在首轮并发发起原生 fetch() 并向首个同源 GET 请求移交 in-flight Response。
+  return `<script>(function(){var g=globalThis,orig=g.fetch;if(typeof orig!=="function")return;var list=${staticList};${stringsSnippet}var cache=new Map();for(var i=0;i<list.length;i++){try{var href=new URL(list[i],location.href).href;var p=orig.call(g,href,{credentials:"same-origin"});p.catch(function(){});cache.set(href,p);}catch(e){}}g.fetch=function(input,init){var reqUrl=typeof input==="string"?input:input instanceof URL?input.href:"";if(reqUrl&&(!init||((!init.method||String(init.method).toUpperCase()==="GET")&&!init.headers&&!init.body&&(!init.credentials||init.credentials==="same-origin")&&(!init.mode||init.mode==="cors"||init.mode==="same-origin")&&(!init.signal||!init.signal.aborted)))){try{var target=new URL(reqUrl,location.href).href;var hit=cache.get(target);if(hit){cache.delete(target);return hit.then(function(res){return res&&res.ok?res:orig.call(g,input,init);},function(){return orig.call(g,input,init);});}}catch(e){}}return orig.call(g,input,init);};})();</script>`;
+}
+
 /** 生成展示页 iframe 所需的并行预加载标签，将原本串行的入口、WASM、字体与词条表折叠到同一轮网络往返。 */
 export function buildShowcasePreloads({ entry, wasmFiles, hasFont, hasStrings }: ShowcasePreloadOptions): string {
-  const links = [
-    `<link rel="modulepreload" href="./${entry}" />`,
-    ...wasmFiles.map((file) => `<link rel="preload" as="fetch" crossorigin="anonymous" href="./${file}" />`),
-  ];
+  const links = [`<link rel="modulepreload" href="./${entry}" />`];
+  const prefetchUrls = wasmFiles.map((file) => `./${file}`);
   if (hasFont) {
-    links.push(
-      `<link rel="preload" as="fetch" crossorigin="anonymous" href="./composeResources/gazekeep.shared.generated.resources/files/showcase_cjk.otf" />`,
-    );
+    prefetchUrls.push("./composeResources/gazekeep.shared.generated.resources/files/showcase_cjk.otf");
   }
-  if (hasStrings) {
-    // 词条表按语言目录分离，按父页或 URL 中的 lang 只预加载当前访问语言对应的 .cvr，避免闲置资源告警。
-    links.push(
-      `<script>(function(){var l="zh";try{l=new URLSearchParams(location.search).get("lang")||(window.parent&&window.parent.document&&window.parent.document.documentElement.lang)||navigator.language||"zh"}catch(e){}var k=document.createElement("link");k.rel="preload";k.as="fetch";k.crossOrigin="anonymous";k.href="./composeResources/gazekeep.shared.generated.resources/"+(String(l).toLowerCase().startsWith("en")?"values-en":"values")+"/strings.commonMain.cvr";document.head.appendChild(k)})();</script>`,
-    );
+  if (prefetchUrls.length > 0 || hasStrings) {
+    links.push(buildPrefetchScript(prefetchUrls, hasStrings));
   }
   return links.join("\n    ");
 }
