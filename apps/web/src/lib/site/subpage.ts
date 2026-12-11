@@ -1,4 +1,5 @@
 import { initLocaleSwitch, type SitePage } from "../../i18n/locale-switch.ts";
+import { initGlobalBackdrop } from "./global-backdrop.ts";
 import { initSiteChrome } from "./site-chrome.ts";
 import { initThemeSwitch } from "./theme-switch.ts";
 
@@ -16,7 +17,9 @@ export function initSubpage(
     target.addEventListener(type, fn, options);
     disposers.push(() => target.removeEventListener(type, fn, options));
   }
-  const themeSwitch = initThemeSwitch({ onChange: () => {} });
+  const backdrop = initGlobalBackdrop("subpage");
+  disposers.push(() => backdrop.dispose());
+  const themeSwitch = initThemeSwitch({ onChange: () => backdrop.updateTheme() });
   disposers.push(themeSwitch.dispose);
   const pageControls = initPage?.();
   if (pageControls) disposers.push(pageControls.dispose);

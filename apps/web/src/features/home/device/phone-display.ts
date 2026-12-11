@@ -214,8 +214,8 @@ export function initPhoneDisplay() {
         shape.quadraticCurveTo(x, y, x + r, y);
         return shape;
       }
-      const alloy = new T.MeshPhysicalMaterial({ color: 0x79847f, metalness: 0.75, roughness: 0.23, clearcoat: 0.7 });
-      const black = new T.MeshStandardMaterial({ color: 0x101814, metalness: 0.25, roughness: 0.3 });
+      const alloy = new T.MeshPhysicalMaterial({ color: 0x8e9299, metalness: 0.82, roughness: 0.22, clearcoat: 0.65 });
+      const black = new T.MeshStandardMaterial({ color: 0x0d0d0f, metalness: 0.25, roughness: 0.28 });
       const shell = new T.ExtrudeGeometry(rounded(PHONE.width - 8, PHONE.height - 8, PHONE.radius - 4), {
         depth: PHONE.depth - 8,
         bevelEnabled: true,
@@ -239,10 +239,10 @@ export function initPhoneDisplay() {
       const power = new T.Mesh(powerGeometry, alloy);
       power.position.set(PHONE.width / 2 + 1, 40, 0);
       body.add(power);
-      scene.add(new T.HemisphereLight(0xf1fff7, 0x37463e, 3));
+      scene.add(new T.HemisphereLight(0xfafafa, 0x3f3f46, 3));
       for (const [color, intensity, x, y, z] of [
         [0xffffff, 5, -500, 600, 1000],
-        [0xb7f2da, 3, 600, 100, 600],
+        [0xd4d4d8, 3.2, 600, 100, 600],
         [0xffffff, 4, -400, -200, -300],
       ]) {
         const light = new T.DirectionalLight(color, intensity);

@@ -34,13 +34,13 @@ function setHidden(hidden: boolean) {
   document.dispatchEvent(new Event("visibilitychange"));
 }
 
-test("专注范围演示应用列表，设置区手机回到右侧且卡片随内屏回报同步", async () => {
+test("功能工作台固定在右侧不再左右横跳，设置卡片同步且运行诊断切入实况页", async () => {
   await desktopReady();
   await dock("#whitelist .feature-copy");
   await expect.poll(() => sceneCalls().at(-1)).toBe("apps");
   const shift = () =>
     parseFloat(document.querySelector<HTMLElement>("#phone-stage")!.style.getPropertyValue("--device-shift"));
-  await expect.poll(shift).toBeLessThan(0);
+  await expect.poll(shift).toBeGreaterThan(0);
   await dock("#settings .feature-copy");
   await expect.poll(() => sceneCalls().at(-1)).toBe("settings");
   expect(site!.showcase.calls).toContainEqual(["setScreen", "settings"]);
@@ -60,6 +60,14 @@ test("专注范围演示应用列表，设置区手机回到右侧且卡片随�
     (c) => c.dataset.active === "true",
   );
   expect(active.map((c) => c.dataset.setting)).toEqual(["max_hold"]);
+
+  await dock("#diagnostics .feature-copy");
+  await expect.poll(() => sceneCalls().at(-1)).toBe("diagnostics");
+  await expect
+    .poll(() => site!.showcase.calls.some(([name, arg]) => name === "setScreen" && arg === "diagnostics"))
+    .toBe(true);
+  await expect.poll(shift).toBeGreaterThan(0);
+  expect(liveStatus()).toBe("运行诊断 · 实况界面");
 });
 
 test("滚过设置区、手机离开视口时暂停内屏演示，滚回后继续", async () => {

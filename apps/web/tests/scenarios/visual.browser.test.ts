@@ -16,7 +16,7 @@ async function settle(lang: "zh" | "en", width: number, height: number) {
   site = await mountWebsite(lang);
   freeze = document.head.appendChild(document.createElement("style"));
   freeze.textContent =
-    "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}#phone-stage{visibility:hidden!important}";
+    "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}#phone-stage,#global-shader{visibility:hidden!important}";
   await document.fonts.ready;
   await nextFrame();
   await nextFrame();
@@ -62,7 +62,7 @@ test("移动端隐私三项（浅色）", async () => {
   site = await mountWebsite("zh", { theme: "light" });
   freeze = document.head.appendChild(document.createElement("style"));
   freeze.textContent =
-    "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}#phone-stage{visibility:hidden!important}";
+    "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}#phone-stage,#global-shader{visibility:hidden!important}";
   await document.fonts.ready;
   const lines = await reveal(".privacy-lines");
   await expect(page.elementLocator(lines)).toMatchScreenshot("mobile-privacy-zh-light");

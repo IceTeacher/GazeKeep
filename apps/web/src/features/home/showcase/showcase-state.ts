@@ -25,7 +25,7 @@ export interface NetworkInformationLike {
 export type ShowcaseLoadMode = "idle" | "demand";
 
 const SLOW_NETWORK_TYPES = new Set(["slow-2g", "2g", "3g"]);
-const SHOWCASE_HASHES = new Set(["#workflow", "#backends", "#whitelist", "#settings"]);
+const SHOWCASE_HASHES = new Set(["#workflow", "#backends", "#whitelist", "#settings", "#diagnostics"]);
 
 /** Save-Data 或 2G/3G 等慢速网络下按需挂载 KMP 内屏，高速或未知网络在首屏空闲后预载。 */
 export function resolveShowcaseLoadMode(connection?: NetworkInformationLike | null): ShowcaseLoadMode {

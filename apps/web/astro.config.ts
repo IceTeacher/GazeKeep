@@ -1,7 +1,7 @@
 import { defineConfig } from "astro/config";
 import tailwindcss from "@tailwindcss/vite";
 import { site } from "./src/config/site.ts";
-import { preloadFirstFrameChunks, shaderRegistryPlugin } from "./scripts/build-performance.ts";
+import { preloadFirstFrameChunks } from "./scripts/build-performance.ts";
 export default defineConfig({
   output: "static",
   site: site.url,
@@ -9,5 +9,5 @@ export default defineConfig({
   // 内联各路由的首屏样式，省去一次渲染阻塞请求。
   build: { inlineStylesheets: "always" },
   integrations: [preloadFirstFrameChunks()],
-  vite: { plugins: [tailwindcss(), shaderRegistryPlugin()] },
+  vite: { plugins: [tailwindcss()] },
 });

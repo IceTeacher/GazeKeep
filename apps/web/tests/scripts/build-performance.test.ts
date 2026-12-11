@@ -1,29 +1,6 @@
 import { expect, test } from "vitest";
 import { readdir, readFile, stat } from "node:fs/promises";
-import { pruneShaderRegistry, injectModulePreload, selectFirstFramePreloads } from "../../scripts/build-performance.ts";
-
-const registry = `import { n as componentDefinition } from "./AngularBlur-x.js";
-import { n as componentDefinition$41 } from "./CursorTrail-x.js";
-var createShaderRegistry = () => {
-\tconst registry = {};
-\tconst shaderDefinitions = {
-\t\tAngularBlur: componentDefinition,
-\t\tCursorTrail: componentDefinition$41,
-\t\tZoomBlur: componentDefinition$200
-\t};
-\treturn registry;
-};`;
-
-test("首屏 shader 注册表只保留页面用到的组件", () => {
-  const pruned = pruneShaderRegistry(registry, ["CursorTrail"]);
-  expect(pruned).toMatch(/CursorTrail: componentDefinition\$41/);
-  expect(pruned).not.toMatch(/AngularBlur:|ZoomBlur:/);
-});
-
-test("shader 库结构变化或缺少组件时构建失败而非静默打包全量", () => {
-  expect(() => pruneShaderRegistry("const other = {};", ["CursorTrail"])).toThrow(/shaderDefinitions/);
-  expect(() => pruneShaderRegistry(registry, ["CursorTrail", "Prism"])).toThrow(/Prism/);
-});
+import { injectModulePreload, selectFirstFramePreloads } from "../../scripts/build-performance.ts";
 
 test("Three.js 分块以 modulepreload 提前请求，只注入一次且不影响无脚本页面", () => {
   const page = `<html><head><title>x</title></head><body><script type="module" src="/_astro/Website.js"></script></body></html>`;

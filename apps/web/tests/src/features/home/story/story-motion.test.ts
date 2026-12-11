@@ -1,9 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
   demoScene,
-  featurePose,
-  featureReveal,
-  featureSpan,
   followPose,
   heroDrift,
   heroPose,
@@ -17,10 +14,12 @@ import {
   screenDim,
   selectSection,
   storyPose,
+  storyShaderMood,
+  workbenchPose,
 } from "../../../../../src/features/home/story/story-motion.ts";
 
 describe("首屏与三幕姿态", () => {
-  test("首屏保留旧版倾斜，滚出后逐轴回正", () => {
+  test("首屏保留柔和悬浮倾斜，滚出后逐轴回正", () => {
     expect(heroPose(0)).toEqual({ rotateX: 7, rotateY: -12, rotateZ: 6 });
     expect(heroPose(0, true)).toEqual({ rotateX: 5, rotateY: -10, rotateZ: 5 });
     expect(heroPose(1)).toEqual({ rotateX: 0, rotateY: 0, rotateZ: 0 });
@@ -39,7 +38,6 @@ describe("首屏与三幕姿态", () => {
       expect(d.scale).toBeGreaterThanOrEqual(0);
       expect(d.scale).toBeLessThanOrEqual(0.03);
     }
-    // 漂移确实发生，且 100ms 内的变化很小（缓慢平移而非抖动）。
     expect(Math.max(...samples.map((d) => d.rotateY)) - Math.min(...samples.map((d) => d.rotateY))).toBeGreaterThan(4);
     for (let i = 1; i < samples.length; i++)
       expect(Math.abs(samples[i]!.rotateY - samples[i - 1]!.rotateY)).toBeLessThan(0.2);
@@ -62,7 +60,6 @@ describe("首屏与三幕姿态", () => {
         expect(pose.x).toBe(storyPose(0, mobile).x);
       }
     }
-    // 第一幕仍按原样完整进入持机姿态。
     expect(storyPose(1).grip).toBe(1);
     expect(storyPose(1).turn).toBe(-28);
   });
@@ -146,84 +143,22 @@ describe("首屏与三幕姿态", () => {
     expect(storyPose(4).dim).toBe(0);
   });
 
-  test("横移以倾斜包络过渡，静止段回正且方向随运动", () => {
-    for (const p of [-1, 0, 1, 1.8, 2, 2.25, 3, 4]) expect(storyPose(p).travel, String(p)).toBe(0);
-    // 第一幕横移在标题停靠区（进度 0.2）之后开始，倾斜峰值位于 0.6。
-    expect(storyPose(0.6).travel).toBeCloseTo(-1, 12);
-    expect(storyPose(2.625).travel).toBe(1);
-    expect(storyPose(0.6).turn < -28 * 0.5 && storyPose(0.6).rotateZ < 0).toBe(true);
-    expect(storyPose(2.625).turn > 0 && storyPose(2.625).rotateZ > 0).toBe(true);
-    expect(storyPose(2.625).scale).toBeLessThan(1);
-    expect(storyPose(0.5, true).travel).toBe(0);
-    // 缓动两端速度为零：起步与收尾都比线性慢。
-    const start = storyPose(0).x,
-      end = storyPose(1).x;
-    expect(Math.abs(storyPose(0.05).x - start)).toBeLessThan(Math.abs(end - start) * 0.05);
-    expect(Math.abs(storyPose(0.95).x - end)).toBeLessThan(Math.abs(end - start) * 0.05);
-    let last = start;
-    for (let p = 0; p <= 1; p += 0.05) {
-      const x = storyPose(p).x;
-      expect(x).toBeLessThanOrEqual(last + 1e-12);
-      last = x;
+  test("功能工作台固定在右侧不再左右横跳，各章节仅做轻微景深转角", () => {
+    const rightX = storyPose(4, false, 1280).x;
+    const chapters = [0, 1, 2, 3].map((idx) => workbenchPose(idx, 1280));
+    for (const pose of chapters) {
+      expect(pose.x).toBe(rightX);
+      expect(Math.abs(pose.turn)).toBeLessThanOrEqual(4);
+      expect(Math.abs(pose.rotateX)).toBeLessThanOrEqual(2);
+      expect(Math.abs(pose.rotateZ)).toBeLessThanOrEqual(1.5);
+      expect(pose.scale).toBeGreaterThanOrEqual(0.98);
+      expect(pose.scale).toBeLessThanOrEqual(1.03);
     }
-  });
-
-  test("专注范围区手机移到左侧，过渡中倾斜并在两端回正", () => {
-    const right = featurePose(0, 1280),
-      left = featurePose(1, 1280);
-    expect(right.x).toBe(storyPose(4).x);
-    expect(left.x).toBe(-right.x);
-    for (const pose of [right, left]) {
-      expect(pose.turn).toBe(0);
-      expect(pose.rotateZ).toBe(0);
-      expect(pose.scale).toBe(1);
-    }
-    const mid = featurePose(0.5, 1280);
-    expect(mid.travel).toBe(-1);
-    expect(mid.turn < 0 && mid.rotateZ < 0 && mid.scale < 1).toBe(true);
-    expect(featurePose(-1, 1280)).toEqual(right);
-    expect(featurePose(2, 1280)).toEqual(left);
-    for (const width of [800, 1280, 1920]) {
-      const unit = Math.min(width, 1200) / 2;
-      expect(width / 2 + featurePose(1, width).x * unit).toBeLessThan(width / 2);
-    }
-  });
-
-  test("专注范围到设置区镜像横移：手机由左回到右侧，朝右侧转并在两端回正", () => {
-    const left = featurePose(0, 1280, 1),
-      right = featurePose(1, 1280, 1);
-    expect(left.x).toBe(featurePose(1, 1280).x);
-    expect(right.x).toBe(featurePose(0, 1280).x);
-    for (const pose of [left, right]) expect([pose.turn, pose.rotateZ, pose.scale]).toEqual([0, 0, 1]);
-    const mid = featurePose(0.5, 1280, 1),
-      mirror = featurePose(0.5, 1280);
-    expect(mid.travel).toBe(1);
-    expect(mid.turn).toBe(-mirror.turn);
-    expect(mid.rotateZ).toBe(-mirror.rotateZ);
-    expect(mid.scale).toBe(mirror.scale);
-    // 设置文案在右侧手机越过中线回到右侧后才淡入。
-    const reveal = (p: number) => featureReveal(featurePose(p, 1280, 1).x, 1280, 1);
-    expect(reveal(0)).toBe(0);
-    expect(reveal(0.5)).toBe(0);
-    expect(reveal(1)).toBe(1);
-  });
-
-  test("专注范围横移在吸附减速段完成：终点为范围停靠点，起点在运行方式列表离开设备之后", () => {
-    const base = { listBottom: 5700, headingTop: 6547, stageTop: 100, phoneHeight: 621, snapTop: 100, viewport: 900 };
-    const span = featureSpan(base);
-    // 与第二幕到第三幕一致：吸附停靠时横移刚好结束，而不是在吸附中途一闪而过。
-    expect(span.end).toBe(base.headingTop - base.snapTop);
-    expect(span.start).toBe(base.listBottom - (base.stageTop + base.phoneHeight * 0.12));
-    // 范围文案随横移后半程淡入，手机掠过时不压住清晰文字，停靠时完全显示。
-    const reveal = (p: number) => featureReveal(featurePose(p, 1280).x, 1280);
-    expect(reveal(0)).toBe(0);
-    expect(reveal(0.5)).toBe(0);
-    expect(reveal(0.75) > 0 && reveal(0.75) < 1).toBe(true);
-    expect(reveal(1)).toBe(1);
-    // 区间过短时向前延伸，保证横移可见。
-    const tight = featureSpan({ ...base, listBottom: 6400 });
-    expect(tight.end - tight.start).toBe(base.viewport * 0.25);
-    expect(tight.end).toBe(base.headingTop - base.snapTop);
+    // 运行诊断采用正对微放大姿态，突出检视感
+    expect(chapters[3]!.turn).toBe(0);
+    expect(chapters[3]!.scale).toBeGreaterThan(1);
+    // 不同章节之间姿态有克制区分
+    expect(chapters[0]!.turn).not.toBe(chapters[1]!.turn);
   });
 
   test("阻尼跟随收敛到位置决定的姿态，长间隔直接对齐", () => {
@@ -238,7 +173,7 @@ describe("首屏与三幕姿态", () => {
   });
 });
 
-describe("场景路由与阅读布局", () => {
+describe("场景路由、全局氛围与阅读布局", () => {
   test("隐私先换页，手部后淡出；后端只在全黑期间切换", () => {
     expect(sceneState(1.4).route).toBe("privacy");
     expect(sceneState(1.4).grip).toBe(1);
@@ -265,11 +200,56 @@ describe("场景路由与阅读布局", () => {
     expect(demoScene({ route: "home", status: "idle", tour: true })).toBe("tour");
     expect(demoScene({ route: "home", status: "sampling", tour: true })).toBe("detect");
     expect(demoScene({ route: "privacy", status: "gaze_detected", tour: false })).toBe("privacy");
-    // 第三幕为黑屏，不演示。
     expect(demoScene({ route: "privacy", status: "dim_fallback", tour: false })).toBe("none");
     expect(demoScene({ route: "backend", status: "backend_shizuku", tour: false })).toBe("backends");
     expect(demoScene({ route: "whitelist", status: "idle", tour: false })).toBe("apps");
     expect(demoScene({ route: "settings", status: "idle", tour: false })).toBe("settings");
+    expect(demoScene({ route: "diagnostics", status: "diagnostics_ready", tour: false })).toBe("diagnostics");
+  });
+
+  test("滚动位置与场景映射到全局 GemSmoke 氛围模式", () => {
+    expect(storyShaderMood({ route: "home", status: "idle", inHero: true, inFreeFlow: false, inClosing: false })).toBe(
+      "hero",
+    );
+    expect(
+      storyShaderMood({ route: "home", status: "sampling", inHero: false, inFreeFlow: false, inClosing: false }),
+    ).toBe("sampling");
+    expect(
+      storyShaderMood({
+        route: "privacy",
+        status: "gaze_detected",
+        inHero: false,
+        inFreeFlow: false,
+        inClosing: false,
+      }),
+    ).toBe("gaze");
+    expect(
+      storyShaderMood({ route: "privacy", status: "dim_fallback", inHero: false, inFreeFlow: false, inClosing: false }),
+    ).toBe("dim");
+    expect(
+      storyShaderMood({
+        route: "backend",
+        status: "backend_lsposed",
+        inHero: false,
+        inFreeFlow: false,
+        inClosing: false,
+      }),
+    ).toBe("workbench");
+    expect(
+      storyShaderMood({
+        route: "diagnostics",
+        status: "diagnostics_ready",
+        inHero: false,
+        inFreeFlow: false,
+        inClosing: false,
+      }),
+    ).toBe("workbench");
+    expect(
+      storyShaderMood({ route: "diagnostics", status: "idle", inHero: false, inFreeFlow: true, inClosing: false }),
+    ).toBe("quiet");
+    expect(
+      storyShaderMood({ route: "diagnostics", status: "idle", inHero: false, inFreeFlow: true, inClosing: true }),
+    ).toBe("closing");
   });
 
   test("移动端设备与最长正文分区，短屏与大字号改为自然阅读", () => {
@@ -309,7 +289,6 @@ describe("场景路由与阅读布局", () => {
         expect(Math.abs(mobileStoryProgress(1000 + offset, 1000, height) - (i + 1))).toBeLessThan(1e-9);
         expect(readingOpacity(i + 1, i + 1)).toBe(1);
       });
-      // 三幕区高 365svh，固定面板在剩余一屏前释放。
       expect(snaps[2]).toBeLessThan(height * 3.65 - height);
     }
   });
@@ -336,7 +315,6 @@ describe("屏幕遮罩与移动端跟随", () => {
     expect(at(844)).toBe(1);
     expect(at(844 * 0.62) > 0 && at(844 * 0.62) < 1).toBe(true);
     expect(at(844 * 0.4)).toBe(0);
-    // 三幕面板释放后、后端设备槽出现前保持黑屏，不在离场的设备上提前亮屏
     for (const progress of [3.3, 3.6, 3.9, 4.2]) expect(screenDim({ progress, mobile: true })).toBe(1);
   });
 
@@ -356,7 +334,6 @@ describe("屏幕遮罩与移动端跟随", () => {
     for (const f of fixed) expect(f).toEqual({ mode: "fixed", top: header + 16 });
     const after = [releaseAt + 1, releaseAt + 500].map((y) => mobileStoryFollow(y, storyTop, releaseAt, header));
     expect(after[0]).toEqual(after[1]);
-    // 释放瞬间文档坐标对应的视口位置与固定段相同
     expect(after[0]).toEqual({ mode: "absolute", y: releaseAt + header + 16 });
   });
 });

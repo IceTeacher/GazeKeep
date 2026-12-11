@@ -62,12 +62,13 @@ test("主题按钮按 跟随系统 → 浅色 → 深色 → 跟随系统 循环
   }
 });
 
-test("深浅主题共用同一主题绿与手部肤色，只切换表面色", async () => {
+test("深浅主题按黑白灰光学系统反转画布与强调色，同时保留原有持机手部配色", async () => {
   site = await mountWebsite("zh", { theme: "light" });
   const root = document.documentElement;
   const hand = document.querySelector('[data-grip-path="silhouette"]')!;
   const sample = () => ({
     accent: getComputedStyle(root).getPropertyValue("--accent").trim(),
+    accentInk: getComputedStyle(root).getPropertyValue("--accent-ink").trim(),
     hand: getComputedStyle(hand).fill,
     bg: getComputedStyle(root).getPropertyValue("--bg").trim(),
   });
@@ -75,9 +76,14 @@ test("深浅主题共用同一主题绿与手部肤色，只切换表面色", as
   await toggle().click();
   await expect.poll(() => root.dataset.theme).toBe("dark");
   const dark = sample();
-  expect(dark.accent).toBe(light.accent);
-  expect(dark.hand).toBe(light.hand);
-  expect(dark.bg).not.toBe(light.bg);
+  expect(dark.bg).toBe("#09090b");
+  expect(light.bg).toBe("#fafafa");
+  expect(dark.accent).toBe("#fafafa");
+  expect(light.accent).toBe("#09090b");
+  expect(dark.accentInk).toBe("#09090b");
+  expect(light.accentInk).toBe("#fafafa");
+  expect(dark.hand).toBe("rgb(237, 157, 160)");
+  expect(light.hand).toBe("rgb(237, 157, 160)");
 });
 
 test("切换实际明暗时以视图过渡揭示，减少动态或明暗不变时直接切换", async () => {
