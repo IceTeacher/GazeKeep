@@ -51,7 +51,8 @@ export function initPhoneDisplay() {
     hostHeight = 0,
     hostLeft = 0,
     rigHeight = 0,
-    appliedShift = 0;
+    appliedShift = 0,
+    lastPoseKey = "";
   function measure() {
     const box = host.getBoundingClientRect();
     hostWidth = box.width;
@@ -274,6 +275,9 @@ export function initPhoneDisplay() {
   return {
     /** 在滚动帧内同步绘制，避免设备姿态落后 CSS 平移一帧。 */
     update(next: PhonePose) {
+      const key = `${next.rotateX}:${next.rotateY}:${next.rotateZ}:${next.scale ?? 1}:${next.offsetY ?? 0}:${next.gripProgress ?? ""}:${next.shift ?? 0}:${hostWidth}:${hostHeight}:${Boolean(renderer)}:${failed}`;
+      if (posed && key === lastPoseKey) return;
+      lastPoseKey = key;
       pose = next;
       posed = true;
       appliedShift = next.shift ?? 0;

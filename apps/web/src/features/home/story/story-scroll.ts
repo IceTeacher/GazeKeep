@@ -49,6 +49,8 @@ export function initStoryScroll(
     whitelistSlot = whitelist.querySelector<HTMLElement>(".device-slot")!,
     settingsSlot = settings.querySelector<HTMLElement>(".device-slot")!,
     diagnosticsSlot = diagnostics.querySelector<HTMLElement>(".device-slot")!;
+  const backendCards = [...document.querySelectorAll<HTMLButtonElement>("[data-backend]")],
+    retryButton = document.querySelector<HTMLButtonElement>("#retry-showcase");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let compact = false,
     disposed = false,
@@ -162,7 +164,7 @@ export function initStoryScroll(
       mobile && !compact
         ? mobileStoryProgress(scrollY, L.storyTop, innerHeight)
         : 1 + (position - centers[0]) / (centers[1] - centers[0]);
-    const selected = document.querySelector<HTMLElement>("[data-backend][aria-pressed=true]");
+    const selected = backendCards.find((card) => card.getAttribute("aria-pressed") === "true");
     // 移动端设备槽在各自内容之后：上一区段的设备槽完全离开视口后才换页，避免可见跳变。
     const inDiagnostics =
         mobile && !compact
@@ -225,7 +227,7 @@ export function initStoryScroll(
     onMood?.(storyShaderMood({ route, status, inHero, inFreeFlow, inClosing }));
 
     const ready = isReady(route),
-      failed = document.querySelector<HTMLButtonElement>("#retry-showcase")?.hidden === false;
+      failed = retryButton?.hidden === false;
     let pose = scene;
     if (route === "privacy" && progress < 2.15 && !ready && !failed)
       pose = { ...scene, ...storyPose(Math.min(progress, 1.45), mobile, innerWidth) };
@@ -299,11 +301,27 @@ export function initStoryScroll(
         opacity = fade(L.heroSlotTop - scrollY + phoneHeight * 0.6 - header);
       }
     }
-    const stageTop = mode === "sticky" ? "" : `${mode === "fixed" ? y : y - L.showcaseTop}px`;
-    write("position", `${mode}:${stageTop}`, () => {
-      stage.style.position = mode === "sticky" ? "" : mode;
-      stage.style.top = stageTop;
-    });
+    if (desktop) {
+      write("position", "sticky", () => {
+        stage.style.position = "";
+        stage.style.top = "";
+        stage.style.transform = "";
+        stage.style.visibility = "";
+      });
+    } else {
+      // 移动端/紧凑布局保持 fixed 顶部零偏移，仅通过合成层 translate3d 垂直跟随，避免改写 top 引发高额 CLS。
+      const stageY = mode === "fixed" ? y : y - scrollY;
+      write("position", "fixed", () => {
+        stage.style.position = "fixed";
+        stage.style.top = "0px";
+      });
+      write("stage-y", stageY.toFixed(1), () => {
+        stage.style.transform = `translate3d(0, ${stageY.toFixed(1)}px, 0)`;
+      });
+      write("visibility", opacity <= 0.01 ? "hidden" : "", () => {
+        stage.style.visibility = opacity <= 0.01 ? "hidden" : "";
+      });
+    }
     write("opacity", String(opacity), () => (stage.style.opacity = String(opacity)));
     write("phone-h", String(phoneHeight), () => stage.style.setProperty("--phone-h", `${phoneHeight}px`));
     const flat = compact || (featured && !desktop);
@@ -343,7 +361,7 @@ export function initStoryScroll(
       if (step.inert !== inert) step.inert = inert;
       step.classList.toggle("is-active", Math.round(progress) === i + 1);
     });
-    stage.dataset.scene = String(progress);
+    write("scene", String(progress), () => (stage.dataset.scene = String(progress)));
     const keys = ["x", "turn", "rotateX", "rotateZ", "scale"] as const;
     const moving = keys.some((k) => shown![k] !== target[k]);
     const drifting = !flat && !featured && !failed && heroProgress < 1;

@@ -46,6 +46,32 @@ describe("桌面三幕叙事", () => {
   });
 });
 
+test("移动端跨章节滚动使用合成层位移跟随，不产生超标累积布局偏移 (CLS)", async () => {
+  await page.viewport(390, 844);
+  site = await mountWebsite("zh");
+  let cls = 0;
+  const observer = new PerformanceObserver((list) => {
+    for (const entry of list.getEntries() as Array<PerformanceEntry & { value: number; hadRecentInput: boolean }>) {
+      if (!entry.hadRecentInput) cls += entry.value;
+    }
+  });
+  observer.observe({ type: "layout-shift", buffered: false });
+  try {
+    const targets = [
+      "#backends .device-slot",
+      "#whitelist .device-slot",
+      "#settings .device-slot",
+      "#diagnostics .device-slot",
+    ];
+    for (const selector of targets) {
+      await snapTo(document.querySelector<HTMLElement>(selector)!, "center");
+    }
+    expect(cls).toBeLessThan(0.05);
+  } finally {
+    observer.disconnect();
+  }
+});
+
 test("移动端三幕由零高标记逐幕强制吸附，每个停靠点落在整数幕", async () => {
   await page.viewport(390, 844);
   site = await mountWebsite("zh");

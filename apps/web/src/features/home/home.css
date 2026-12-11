@@ -454,10 +454,11 @@ h1 span {
     --phone-h: min(47svh, 370px);
   }
   #phone-stage {
+    @apply fixed top-0 left-0;
     height: calc(var(--phone-h, var(--mobile-phone-h)) + 40px);
     margin-top: 0;
-    left: 0;
     clip-path: none !important;
+    will-change: transform;
   }
   .device-rig,
   .live-status {
@@ -478,8 +479,9 @@ h1 span {
   inset: 0;
 }
 :root[data-compact="true"] #phone-stage {
-  @apply absolute;
+  @apply fixed top-0 left-0;
   margin-top: 0;
+  will-change: transform;
 }
 :root[data-compact="true"] .device-rig,
 :root[data-compact="true"] .live-status {
