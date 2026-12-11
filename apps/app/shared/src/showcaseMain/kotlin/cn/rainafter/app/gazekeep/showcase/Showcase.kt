@@ -116,6 +116,7 @@ private val ROUTES = mapOf(
   "settings" to SettingsScreen.Settings,
   "whitelist" to SettingsScreen.Apps,
   "privacy" to SettingsScreen.Privacy,
+  "diagnostics" to SettingsScreen.Diagnostics,
 )
 private const val SCENE_SETTLE_MS = 250L
 
@@ -150,6 +151,12 @@ private object DemoController : GazeKeepController {
         appVersion = "v$SHOWCASE_VERSION_NAME",
         androidVersion = "—",
         deviceModel = "GazeKeep Demo",
+      ),
+      diagnostics = DiagnosticsSnapshot(
+        cameraAvailability = CameraAvailabilityStatus.Available,
+        batteryPercent = 72,
+        isCharging = false,
+        powerSaveMode = false,
       ),
     )
   override val state = MutableStateFlow(baseline)
@@ -311,7 +318,7 @@ private fun applyStatus(status: String, from: ControllerState = DemoController.s
     else -> from.config.appFilterMode
   }
   val attention = when (status) {
-    "gaze_detected" -> Attention.Looking
+    "gaze_detected", "diagnostics_ready" -> Attention.Looking
     "dim_fallback" -> Attention.Unknown
     else -> null
   }

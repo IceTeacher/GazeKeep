@@ -49,6 +49,8 @@ import cn.rainafter.app.gazekeep.ui.contract.ControllerState
 import cn.rainafter.app.gazekeep.ui.contract.GazeKeepController
 import cn.rainafter.app.gazekeep.ui.contract.PlatformActions
 import cn.rainafter.app.gazekeep.ui.navigation.SettingsScreen
+import cn.rainafter.app.gazekeep.ui.showcase.ShowcaseKeys
+import cn.rainafter.app.gazekeep.ui.showcase.ShowcaseScrollTarget
 import cn.rainafter.app.gazekeep.ui.text.backendName
 import cn.rainafter.app.gazekeep.ui.text.cameraAvailabilityLabel
 import cn.rainafter.app.gazekeep.ui.text.diagnosticActionLabel
@@ -158,11 +160,13 @@ internal fun DiagnosticsScreen(
     title = stringResource(Res.string.diag_title),
     onBack = onBack,
   ) { padding, scrollBehavior ->
+    val scroll = rememberScrollState()
+    ShowcaseScrollTarget(ShowcaseKeys.DIAGNOSTICS, scroll, scrollBehavior)
     Column(
       modifier = Modifier
         .fillMaxSize()
         .nestedScroll(scrollBehavior.nestedScrollConnection)
-        .verticalScroll(rememberScrollState())
+        .verticalScroll(scroll)
         .padding(padding)
         .padding(horizontal = 12.dp, vertical = 12.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),

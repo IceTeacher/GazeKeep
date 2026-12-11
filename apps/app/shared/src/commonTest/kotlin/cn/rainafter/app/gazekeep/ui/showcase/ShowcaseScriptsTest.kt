@@ -191,6 +191,13 @@ class ShowcaseScriptsTest {
     assertTrue(glides.all { it.key == ShowcaseKeys.PRIVACY })
   }
 
+  @Test
+  fun diagnosticsScrollsToBottomAndBack() {
+    val glides = ShowcaseScripts.diagnostics().filterIsInstance<Glide>()
+    assertEquals(listOf(true, false), glides.map { it.toEnd })
+    assertTrue(glides.all { it.key == ShowcaseKeys.DIAGNOSTICS })
+  }
+
   /** 相邻可见操作之间的停顿；Focus、Expect 不占时间，首尾相接计入下一轮开头。 */
   private fun pauses(steps: List<ShowcaseStep>): List<Long> {
     val visible = steps.withIndex().filter { (_, s) -> s is Tap || s is Pick || s is Glide || s is Type || s is Scope }
@@ -204,7 +211,7 @@ class ShowcaseScriptsTest {
 
   @Test
   fun scenesStartImmediatelyAndKeepPausesShort() {
-    for (scene in listOf("tour", "privacy", "apps", "settings")) {
+    for (scene in listOf("tour", "privacy", "apps", "settings", "diagnostics")) {
       repeat(10) { seed ->
         val steps = ShowcaseScripts.forScene(scene, apps, Random(seed))!!
         val lead = steps.takeWhile { it !is Tap && it !is Pick && it !is Glide && it !is Type && it !is Scope }
@@ -220,7 +227,7 @@ class ShowcaseScriptsTest {
     for (scene in listOf("none", "detect", "backends", "unknown")) {
       assertNull(ShowcaseScripts.forScene(scene, apps, Random(0)))
     }
-    for (scene in listOf("tour", "privacy", "apps", "settings")) {
+    for (scene in listOf("tour", "privacy", "apps", "settings", "diagnostics")) {
       assertTrue(ShowcaseScripts.forScene(scene, apps, Random(0))!!.isNotEmpty())
     }
   }
