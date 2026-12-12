@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { playwright } from "@vitest/browser-playwright";
 import { getViteConfig } from "astro/config";
 import type { Plugin } from "vite";
-import { emulateMedia } from "./tests/_support/commands.ts";
+import { emulateMedia, resetPointer } from "./tests/_support/commands.ts";
 
 // 浏览器测试不依赖 KMP 产物：展示 iframe 由受控 fixture 按真实桥接协议回报就绪、绘制与失败。
 const showcaseFixture = (): Plugin => ({
@@ -40,7 +40,7 @@ export default getViteConfig({
           maxWorkers: process.env.CI ? 3 : undefined,
           browser: {
             enabled: true,
-            commands: { emulateMedia },
+            commands: { emulateMedia, resetPointer },
             headless: true,
             provider: playwright({ launchOptions: { args: ["--disable-gpu", "--font-render-hinting=none"] } }),
             instances: [{ browser: "chromium", viewport: { width: 1440, height: 900 } }],

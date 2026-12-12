@@ -208,3 +208,66 @@ test("连续快速点击主题切换与语言切换时串行排队，不重叠�
     document.startViewTransition = original;
   }
 });
+
+test("过渡排队应用期间继续点击主题按钮，仍按最新偏好循环且不被旧回调覆盖", async () => {
+  await commands.emulateMedia({ colorScheme: "dark" });
+  site = await mountWebsite("zh", { theme: "system" });
+  const root = document.documentElement;
+  const original = document.startViewTransition.bind(document);
+  let releaseFirst!: () => void;
+  let releaseSecond!: () => void;
+  let calls = 0;
+
+  document.startViewTransition = ((update: ViewTransitionUpdateCallback) => {
+    calls += 1;
+    const gate =
+      calls === 1
+        ? new Promise<void>((resolve) => {
+            releaseFirst = resolve;
+          })
+        : calls === 2
+          ? new Promise<void>((resolve) => {
+              releaseSecond = resolve;
+            })
+          : Promise.resolve();
+    let updateDone!: Promise<void>;
+    const finished = gate.then(async () => {
+      updateDone = Promise.resolve(update());
+      await updateDone;
+    });
+    return {
+      ready: finished,
+      finished,
+      get updateCallbackDone() {
+        return updateDone ?? finished;
+      },
+      skipTransition() {},
+    };
+  }) as typeof document.startViewTransition;
+
+  try {
+    const themeBtn = document.querySelector<HTMLButtonElement>("#theme-toggle")!;
+    // 第 1 次点击：system(dark) -> light（卡在过渡 1）；期间连点两次排入 dark、system。
+    themeBtn.click();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(root.dataset.themePreference).toBe("light");
+    themeBtn.click();
+    expect(root.dataset.themePreference).toBe("dark");
+    themeBtn.click();
+    expect(root.dataset.themePreference).toBe("system");
+
+    // 放行过渡 1 并等待第 2 个过渡（dark）开始应用时，再点击第 4 次，应落回 light。
+    releaseFirst();
+    await expect.poll(() => calls, { timeout: 5_000 }).toBe(2);
+    themeBtn.click();
+    expect(root.dataset.themePreference).toBe("light");
+    expect(localStorage.getItem("gazekeep-theme")).toBe("light");
+
+    releaseSecond();
+    await expect.poll(() => root.dataset.theme, { timeout: 5_000 }).toBe("light");
+    expect(root.dataset.themePreference).toBe("light");
+    await expect.element(toggle()).toHaveAccessibleName("切换主题（浅色）");
+  } finally {
+    document.startViewTransition = original;
+  }
+});

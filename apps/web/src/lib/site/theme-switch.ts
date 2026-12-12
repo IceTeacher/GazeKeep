@@ -38,11 +38,11 @@ export function initThemeSwitch(options: { onChange: () => void; frame?: HTMLIFr
     button.setAttribute("aria-label", `${labels.label}（${name}）`);
     button.title = name;
   };
-  function apply(next: ThemePreference) {
-    preference = next;
-    root.dataset.themePreference = next;
-    root.dataset.theme = resolveTheme(next, system.matches);
-    syncButtonLabel(next);
+  function applyVisual(target: ThemePreference) {
+    // 偏好与按钮文案始终保持最新用户选择，避免排队中的旧过渡回调把 preference 覆盖回旧值。
+    root.dataset.themePreference = preference;
+    root.dataset.theme = resolveTheme(target, system.matches);
+    syncButtonLabel(preference);
     const bg = getComputedStyle(root).getPropertyValue("--bg").trim();
     if (bg) metas.forEach((meta) => (meta.content = bg));
     options.onChange();
@@ -50,9 +50,10 @@ export function initThemeSwitch(options: { onChange: () => void; frame?: HTMLIFr
 
   const onClick = (event: MouseEvent) => {
     const next = nextPreference(preference);
-    // 偏好立即生效，连续点击按最新偏好循环；明暗与内屏换肤随串行过渡应用。
+    // 偏好立即生效，连续点击按最新偏好循环；实际明暗与内屏换肤随串行过渡应用。
     preference = next;
     root.dataset.themePreference = next;
+    syncButtonLabel(next);
     writePreference(storage(), next);
     void runCircularReveal({
       origin: clickOrigin(button, event),
@@ -63,7 +64,7 @@ export function initThemeSwitch(options: { onChange: () => void; frame?: HTMLIFr
           reducedMotion: reduce.matches,
           supported: typeof document.startViewTransition === "function",
         }),
-      apply: () => apply(next),
+      apply: () => applyVisual(next),
       frame: options.frame,
     });
   };
@@ -73,12 +74,12 @@ export function initThemeSwitch(options: { onChange: () => void; frame?: HTMLIFr
         origin: { x: 0, y: 0 },
         animate: false,
         apply: () => {
-          if (preference === "system") apply("system");
+          if (preference === "system") applyVisual("system");
         },
       });
     }
   };
-  apply(preference);
+  applyVisual(preference);
   button.addEventListener("click", onClick);
   system.addEventListener("change", onSystem);
   return {
