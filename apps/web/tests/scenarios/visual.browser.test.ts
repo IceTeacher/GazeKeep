@@ -59,7 +59,7 @@ async function reveal(selector: string) {
   return target;
 }
 
-test("桌面隐私标题与虹膜线稿（英文）", async () => {
+test("桌面隐私标题与说明（英文）", async () => {
   await settle("en", 1440, 900);
   const intro = await reveal(".privacy-intro");
   await expect(page.elementLocator(intro)).toMatchScreenshot("desktop-privacy-intro-en");
