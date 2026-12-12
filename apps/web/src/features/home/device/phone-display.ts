@@ -30,7 +30,7 @@ export function initPhoneDisplay() {
   let library: typeof Three | undefined,
     renderer: Three.WebGLRenderer | undefined,
     scene: Three.Scene | undefined,
-    camera: Three.PerspectiveCamera | undefined,
+    camera: Three.PerspectiveCamera | Three.OrthographicCamera | undefined,
     body: Three.Group | undefined,
     projection: Three.Matrix4 | undefined,
     bodyProjection: Three.Matrix4 | undefined,
@@ -78,8 +78,15 @@ export function initPhoneDisplay() {
     let points: number[][];
     if (library && camera && body && projection && bodyProjection && combined && !failed) {
       const T = library;
-      camera.aspect = width / height;
-      camera.fov = T.MathUtils.radToDeg(2 * Math.atan(height / (2 * displayScale * 1800)));
+      if (camera instanceof T.OrthographicCamera) {
+        camera.right = width / (2 * displayScale);
+        camera.left = -camera.right;
+        camera.top = height / (2 * displayScale);
+        camera.bottom = -camera.top;
+      } else {
+        camera.aspect = width / height;
+        camera.fov = T.MathUtils.radToDeg(2 * Math.atan(height / (2 * displayScale * camera.position.z)));
+      }
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
       body.position.x = 0;
@@ -196,7 +203,13 @@ export function initPhoneDisplay() {
       bodyProjection = new T.Matrix4();
       combined = new T.Matrix4();
       scene = new T.Scene();
-      camera = new T.PerspectiveCamera(30, 1, 1, 5000);
+      // Linux WebKit 的软件合成路径会忽略 matrix3d 的透视分量，即使 DOM 边界仍正确。
+      // 让机身、屏幕与触点共用正交投影，保留三轴旋转，避免内屏从边框滑出。
+      const linuxWebKit =
+        navigator.platform.startsWith("Linux") &&
+        /AppleWebKit\/.*Version\/.*Safari\//.test(navigator.userAgent) &&
+        !/Chrom(e|ium)\//.test(navigator.userAgent);
+      camera = linuxWebKit ? new T.OrthographicCamera(-1, 1, 1, -1, 1, 5000) : new T.PerspectiveCamera(30, 1, 1, 5000);
       camera.position.z = 1800;
       body = new T.Group();
       scene.add(body);

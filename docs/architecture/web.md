@@ -34,6 +34,7 @@ GazeKeep 官网采用纯静态双语构建（`/zh/`、`/en/`），将黑白灰�
 
 - **透明命中层与移动端长按分流（`screen-touch.ts`）**：
   - 全站唯一的 `#kmp-frame` 保持 `inert` 与 `pointer-events: none`；上方覆盖随机身投影变形的 `#screen-touch`（`touch-action: pan-y pinch-zoom`），使滚轮与快速竖向滑动直接交给浏览器滚动页面。
+  - 机身、手部、内屏与点击命中必须共用同一投影。Linux WebKit 下实测 DOM 边界与相机投影吻合，实际绘制的倾斜内屏却越出边框，因此该平台改用正交相机，保留三轴旋转。其他平台沿用透视相机。
   - 指针坐标经投影四角逆单应矩阵换算为 `392×784` 应用坐标（直接写入合成事件的 `offsetX`/`offsetY`，规避 Android Chrome 对 iframe 内合成事件重复除以 DPR 的偏差），以触摸类型转发进 `ComposeViewport` shadow root 画布。
   - 鼠标按下即刻转发并支持拖动滚动；触屏需**按住不动满 `250ms`** 才将按压交给内屏并拦截后续 `touchmove` 滚动内屏（兼顾快速划页与 Android Firefox 约 `500ms` 长按中断触摸流的窗口，长按菜单后 600ms 无后续事件自动补发 `pointercancel`）。
 - **内屏自动演示与访客复位（`ShowcaseDirector`）**：
