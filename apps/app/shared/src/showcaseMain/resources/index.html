@@ -45,6 +45,24 @@
       const origGetContext = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function () {
         const ctx = origGetContext.apply(this, arguments);
+        if (ctx && typeof ctx.getParameter === "function" && !ctx.__gazekeepGlPatched) {
+          ctx.__gazekeepGlPatched = true;
+          const origGetParameter = ctx.getParameter.bind(ctx);
+          let debugExt;
+          let debugProbed = false;
+          ctx.getParameter = function (pname) {
+            // Skiko 底层会直接查询 UNMASKED_VENDOR/RENDERER_WEBGL，未先启用扩展时会在 Safari/Chrome 报 INVALID_ENUM。
+            if (pname === 0x9245 || pname === 0x9246) {
+              if (!debugProbed) {
+                debugProbed = true;
+                debugExt =
+                  typeof ctx.getExtension === "function" ? ctx.getExtension("WEBGL_debug_renderer_info") : null;
+              }
+              if (!debugExt) return origGetParameter(pname === 0x9245 ? ctx.VENDOR : ctx.RENDERER);
+            }
+            return origGetParameter(pname);
+          };
+        }
         if (this && !this.__gazekeepWatched) {
           this.__gazekeepWatched = true;
           this.addEventListener("webglcontextlost", () => {

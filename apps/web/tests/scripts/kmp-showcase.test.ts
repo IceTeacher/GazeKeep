@@ -293,3 +293,80 @@ test("展示页模板在 WebKit 下包裹 Skiko 非内存类 Wasm 导入并在 C
   expect(chrome.wasm.instantiate).toBe(chrome.origInstantiate);
   expect(chrome.wasm.instantiateStreaming).toBe(chrome.origInstantiateStreaming);
 });
+
+test("展示页模板在查询未启用扩展的 WebGL 厂商/渲染器前先探测扩展并安全兜底，避免 INVALID_ENUM 错误", () => {
+  const html = readFileSync(
+    new URL("../../../app/shared/src/showcaseMain/resources/index.html", import.meta.url),
+    "utf8",
+  );
+  const scriptMatch = /<script>([\s\S]*?)<\/script>/.exec(html);
+  expect(scriptMatch).toBeTruthy();
+
+  const runWithSupport = (supportExtension: boolean) => {
+    let extEnabled = false;
+    const errors: number[] = [];
+    const glCtx = {
+      VENDOR: 0x1f00,
+      RENDERER: 0x1f01,
+      getExtension(name: string) {
+        if (name === "WEBGL_debug_renderer_info" && supportExtension) {
+          extEnabled = true;
+          return { UNMASKED_VENDOR_WEBGL: 0x9245, UNMASKED_RENDERER_WEBGL: 0x9246 };
+        }
+        return null;
+      },
+      getParameter(pname: number) {
+        if ((pname === 0x9245 || pname === 0x9246) && !extEnabled) {
+          errors.push(pname);
+          return null;
+        }
+        if (pname === 0x9245) return "Unmasked Vendor";
+        if (pname === 0x9246) return "Unmasked Renderer";
+        if (pname === 0x1f00) return "WebKit";
+        if (pname === 0x1f01) return "WebKit WebGL";
+        return `param:${pname}`;
+      },
+    };
+    const canvas = { addEventListener: () => {}, glCtx };
+    const ctx = {
+      location: { search: "" },
+      navigator: { language: "zh-CN", userAgent: "Mozilla/5.0 Safari/605.1.15" },
+      document: { documentElement: { lang: "" } },
+      window: { parent: null as unknown, addEventListener: () => {} },
+      HTMLCanvasElement: {
+        prototype: {
+          getContext(type: string) {
+            return type === "webgl2" ? canvas.glCtx : null;
+          },
+        },
+      },
+      URLSearchParams,
+      CustomEvent: class {},
+      addEventListener: () => {},
+    };
+    ctx.window.parent = ctx.window;
+    vm.runInNewContext(scriptMatch![1], ctx);
+    const gl = ctx.HTMLCanvasElement.prototype.getContext.call(canvas, "webgl2") as typeof glCtx;
+    return {
+      errors,
+      vendor: gl.getParameter(0x9245),
+      renderer: gl.getParameter(0x9246),
+      other: gl.getParameter(0x1f02),
+    };
+  };
+
+  // 支持扩展时先启用扩展再透传，零 INVALID_ENUM
+  expect(runWithSupport(true)).toEqual({
+    errors: [],
+    vendor: "Unmasked Vendor",
+    renderer: "Unmasked Renderer",
+    other: "param:7938",
+  });
+  // 不支持扩展时回退到 VENDOR / RENDERER，仍零 INVALID_ENUM
+  expect(runWithSupport(false)).toEqual({
+    errors: [],
+    vendor: "WebKit",
+    renderer: "WebKit WebGL",
+    other: "param:7938",
+  });
+});
