@@ -77,6 +77,9 @@ test("滚过设置区、手机离开视口时暂停内屏演示，滚回后继�
   expect(activeCalls().at(-1)).toBe(true);
   document.querySelector("footer")!.scrollIntoView({ behavior: "instant", block: "end" });
   await expect.poll(() => activeCalls().at(-1)).toBe(false);
+  // 离屏通知可能先于滚动帧到达，等页面处理完跳转再检查场景。
+  await nextFrame();
+  await nextFrame();
   // 场景保持不变，只是暂停：回来后从暂停处继续，不重新开始。
   expect(sceneCalls().at(-1)).toBe("settings");
   await dock("#settings .feature-copy");

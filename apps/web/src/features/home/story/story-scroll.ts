@@ -217,7 +217,8 @@ export function initStoryScroll(
     const demo = compact ? "none" : demoScene({ route, status, tour: position >= L.workflowTop });
     const key = `${route}:${status}:${effect}:${demo}`;
     const routeChanged = route !== lastRoute;
-    if (key !== active) {
+    // 跳到页脚时整段手机舞台已离屏，保留暂停前的场景，避免误切到最后一章。
+    if (scrollY < L.freeFlowTop && key !== active) {
       sync(route, status, effect, demo);
       active = key;
     }
