@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { mountWebsite, nextFrame } from "../_support/page.ts";
 
 let site: Awaited<ReturnType<typeof mountWebsite>> | undefined;
@@ -87,4 +87,17 @@ test("桌面设置卡片", async () => {
   await reveal('.setting-card[data-setting="hide_indicator"]');
   const grid = document.querySelector<HTMLElement>(".setting-grid")!;
   await expect(page.elementLocator(grid)).toMatchScreenshot("desktop-settings-zh");
+});
+
+test("应用范围可用键盘切换，选中标记跟随当前模式", async () => {
+  await settle("zh", 1440, 900);
+  const modes = document.querySelector<HTMLElement>(".whitelist-modes")!;
+  modes.scrollIntoView({ behavior: "instant", block: "center" });
+  await nextFrame();
+  const blacklist = modes.querySelector<HTMLButtonElement>('[data-scope="blacklist"]')!;
+  blacklist.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(blacklist.getAttribute("aria-pressed")).toBe("true");
+  blacklist.blur();
+  await expect(page.elementLocator(modes)).toMatchScreenshot("desktop-scope-zh");
 });

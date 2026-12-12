@@ -147,7 +147,7 @@ test("切换中英文保留滚动位置与展示内屏，并以圆形视图过�
     expect(document.querySelectorAll(".fact-item svg")).toHaveLength(3);
     expect(scrollY).toBeGreaterThan(200);
     expect(Math.abs(scrollY - scrollBefore)).toBeLessThan(120);
-    expect(document.querySelector(".scope-card[data-scope='blacklist'] strong")!.textContent).toBe("Blacklist");
+    expect(document.querySelector("[data-scope='blacklist'] strong")!.textContent).toBe("Blacklist");
     await expect.poll(lastAppearance, { timeout: SHOWCASE_TIMEOUT }).toEqual(["setLocaleAndTheme", "en", true]);
     await expect.poll(() => document.documentElement.dataset.localeTransition, { timeout: 5_000 }).toBeUndefined();
 

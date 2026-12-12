@@ -1,7 +1,5 @@
 ---
 import type { SiteContent } from "../../../i18n/content";
-import ShieldCheck from "@lucide/astro/icons/shield-check";
-import Ban from "@lucide/astro/icons/ban";
 interface Props {
   content: SiteContent;
 }
@@ -14,20 +12,9 @@ const { content: c } = Astro.props;
       <h2>{c.whitelist.title}</h2>
       <p>{c.whitelist.text}</p>
     </div>
-    <div
-      class="whitelist-modes relative z-6 mt-[40px] grid gap-[10px]"
-      role="group"
-      aria-label={c.whitelist.scopeLabel}
-    >
+    <div class="whitelist-modes relative z-6 mt-[32px]" role="group" aria-label={c.whitelist.scopeLabel}>
       {c.whitelist.modes.map((mode, i) => (
-        <button type="button" class="scope-card" data-scope={mode.id} aria-pressed={i === 0 ? "true" : "false"}>
-          <span class="scope-icon" aria-hidden="true">
-            {mode.id === "whitelist" ? (
-              <ShieldCheck size={18} stroke-width={1.7} />
-            ) : (
-              <Ban size={18} stroke-width={1.7} />
-            )}
-          </span>
+        <button type="button" class="scope-option" data-scope={mode.id} aria-pressed={i === 0 ? "true" : "false"}>
           <span class="scope-copy">
             <strong>{mode.label}</strong>
             <span>{mode.summary}</span>
