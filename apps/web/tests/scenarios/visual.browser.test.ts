@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { mountWebsite, nextFrame } from "../_support/page.ts";
 
 let site: Awaited<ReturnType<typeof mountWebsite>> | undefined;
@@ -16,7 +16,7 @@ async function settle(lang: "zh" | "en", width: number, height: number) {
   site = await mountWebsite(lang);
   freeze = document.head.appendChild(document.createElement("style"));
   freeze.textContent =
-    "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}#phone-stage{visibility:hidden!important}";
+    "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}#phone-stage,#global-shader{visibility:hidden!important}";
   await document.fonts.ready;
   await nextFrame();
   await nextFrame();
@@ -39,6 +39,14 @@ test("桌面运行方式卡片（英文）", async () => {
 
 test("移动端首屏文案", async () => {
   await settle("zh", 390, 844);
+  const slot = document.querySelector(".hero-device-slot")!.getBoundingClientRect();
+  expect(slot.top).toBeGreaterThan(document.querySelector(".hero-actions")!.getBoundingClientRect().bottom);
+  expect(slot.top).toBeLessThan(innerHeight / 2);
+  expect(document.querySelector(".hero-facts")!.getBoundingClientRect().top).toBeGreaterThan(slot.bottom);
+  // 保持手机宽度，扩展截图高度以同时覆盖手机下方的参数与滚动入口。
+  await page.viewport(390, 1240);
+  await nextFrame();
+  await nextFrame();
   await expect(page.elementLocator(document.querySelector(".hero-copy")!)).toMatchScreenshot("mobile-hero-zh");
 });
 
@@ -51,6 +59,12 @@ async function reveal(selector: string) {
   return target;
 }
 
+test("桌面隐私标题与说明（英文）", async () => {
+  await settle("en", 1440, 900);
+  const intro = await reveal(".privacy-intro");
+  await expect(page.elementLocator(intro)).toMatchScreenshot("desktop-privacy-intro-en");
+});
+
 test("桌面隐私三项（深色）", async () => {
   await settle("zh", 1440, 900);
   const lines = await reveal(".privacy-lines");
@@ -62,7 +76,7 @@ test("移动端隐私三项（浅色）", async () => {
   site = await mountWebsite("zh", { theme: "light" });
   freeze = document.head.appendChild(document.createElement("style"));
   freeze.textContent =
-    "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}#phone-stage{visibility:hidden!important}";
+    "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}#phone-stage,#global-shader{visibility:hidden!important}";
   await document.fonts.ready;
   const lines = await reveal(".privacy-lines");
   await expect(page.elementLocator(lines)).toMatchScreenshot("mobile-privacy-zh-light");
@@ -73,4 +87,17 @@ test("桌面设置卡片", async () => {
   await reveal('.setting-card[data-setting="hide_indicator"]');
   const grid = document.querySelector<HTMLElement>(".setting-grid")!;
   await expect(page.elementLocator(grid)).toMatchScreenshot("desktop-settings-zh");
+});
+
+test("应用范围可用键盘切换，选中标记跟随当前模式", async () => {
+  await settle("zh", 1440, 900);
+  const modes = document.querySelector<HTMLElement>(".whitelist-modes")!;
+  modes.scrollIntoView({ behavior: "instant", block: "center" });
+  await nextFrame();
+  const blacklist = modes.querySelector<HTMLButtonElement>('[data-scope="blacklist"]')!;
+  blacklist.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(blacklist.getAttribute("aria-pressed")).toBe("true");
+  blacklist.blur();
+  await expect(page.elementLocator(modes)).toMatchScreenshot("desktop-scope-zh");
 });

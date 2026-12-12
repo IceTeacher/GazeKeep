@@ -9,7 +9,7 @@ afterEach(async () => {
   await commands.emulateMedia({ reducedMotion: null });
 });
 
-test("减少动态时使用紧凑静态布局：关闭吸附与首屏 shader，三幕文案全部可读", async () => {
+test("减少动态时使用紧凑静态布局：关闭吸附与全局 shader，三幕文案全部可读", async () => {
   await page.viewport(1440, 900);
   await commands.emulateMedia({ reducedMotion: "reduce" });
   site = await mountWebsite("zh");
@@ -17,7 +17,7 @@ test("减少动态时使用紧凑静态布局：关闭吸附与首屏 shader，�
   const root = document.documentElement;
   expect(root.dataset.compact).toBe("true");
   expect(getComputedStyle(root).scrollSnapType).not.toContain("mandatory");
-  expect(document.querySelector<HTMLCanvasElement>("#hero-shader")!.hidden).toBe(true);
+  expect(document.querySelector<HTMLElement>("#global-shader")!.hidden).toBe(true);
   for (const step of document.querySelectorAll<HTMLElement>(".story-step")) {
     expect(step.style.opacity).toBe("1");
     expect(step.inert).toBe(false);
@@ -72,7 +72,7 @@ test("滚动显现：未进入视口的内容先隐藏，进入后显现；减�
   const lines = document.querySelector<HTMLElement>(".privacy-lines")!;
   expect(document.documentElement.dataset.motion).toBe("on");
   expect(lines.classList.contains("is-revealed")).toBe(false);
-  expect(getComputedStyle(lines.querySelector(".privacy-icon")!).opacity).toBe("0");
+  expect(getComputedStyle(lines).opacity).toBe("0");
   lines.scrollIntoView({ behavior: "instant", block: "center" });
   await expect.poll(() => lines.classList.contains("is-revealed"), { timeout: 5_000 }).toBe(true);
   site.unmount();

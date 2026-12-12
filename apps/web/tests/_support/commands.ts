@@ -8,8 +8,15 @@ export const emulateMedia: BrowserCommand<[Media]> = async (context, media) => {
   await context.page.emulateMedia(media);
 };
 
+/** 每次挂载测试页面前将指针移回安全角落，避免同 worker 前序测试残留光标位置触发滚动悬停。 */
+export const resetPointer: BrowserCommand<[]> = async (context) => {
+  if (context.provider.name !== "playwright") return;
+  await context.page.mouse.move(0, 0);
+};
+
 declare module "vitest/browser" {
   interface BrowserCommands {
     emulateMedia: (media: Media) => Promise<void>;
+    resetPointer: () => Promise<void>;
   }
 }

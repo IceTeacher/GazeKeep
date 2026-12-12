@@ -22,26 +22,48 @@ export function clickOrigin(target: Element, event?: Pick<MouseEvent, "detail" |
 
 /** 等待内嵌展示页完成两帧绘制，使截取的新快照包含已更新的手机内屏；超时后不再等待。 */
 function settleFrame(frame?: HTMLIFrameElement | null, timeoutMs = SETTLE_TIMEOUT) {
-  const view = frame?.contentWindow ?? window;
+  const view = frame?.contentWindow ?? globalThis;
   return Promise.race([
-    new Promise<void>((resolve) => view.requestAnimationFrame(() => view.requestAnimationFrame(() => resolve()))),
+    new Promise<void>((resolve) => {
+      if (typeof view.requestAnimationFrame === "function") {
+        view.requestAnimationFrame(() => view.requestAnimationFrame(() => resolve()));
+      } else {
+        setTimeout(resolve, 0);
+      }
+    }),
     new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
   ]);
 }
 
-/**
- * 以起点为中心播放圆形揭示视图过渡（参考主题切换动画）：
- * 新视图帧的 clip-path 圆从 0 扩到覆盖全屏；条件不满足时直接应用状态变化。
- */
-export async function runCircularReveal(options: {
+/** 过渡收尾后让出一帧，确保浏览器合成器卸载 ::view-transition 层后再开始下一次过渡；后台标签页不阻塞。 */
+function yieldFrame(timeoutMs = 100) {
+  if (globalThis.document?.hidden || typeof globalThis.requestAnimationFrame !== "function") {
+    return new Promise<void>((resolve) => setTimeout(resolve, 0));
+  }
+  return Promise.race([
+    new Promise<void>((resolve) => globalThis.requestAnimationFrame(() => resolve())),
+    new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+  ]);
+}
+
+export interface CircularRevealOptions {
   origin: Point;
-  animate: boolean;
+  animate: boolean | (() => boolean);
   apply: () => Promise<void> | void;
   frame?: HTMLIFrameElement | null;
   flag?: "themeTransition" | "localeTransition";
-}) {
+}
+
+let inFlight = 0;
+let queue: Promise<void> = Promise.resolve();
+
+function resolveAnimate(animate: boolean | (() => boolean)) {
+  return typeof animate === "function" ? animate() : animate;
+}
+
+async function executeCircularReveal(options: CircularRevealOptions) {
   const supported = typeof document.startViewTransition === "function";
-  if (!options.animate || !supported) {
+  if (!resolveAnimate(options.animate) || !supported) {
     await options.apply();
     return;
   }
@@ -60,12 +82,12 @@ export async function runCircularReveal(options: {
   const fallback = setTimeout(() => {
     void applyOnce();
   }, APPLY_TIMEOUT);
-  const transition = document.startViewTransition(async () => {
-    clearTimeout(fallback);
-    await applyOnce();
-    await settleFrame(options.frame);
-  });
   try {
+    const transition = document.startViewTransition(async () => {
+      clearTimeout(fallback);
+      await applyOnce();
+      await settleFrame(options.frame);
+    });
     await transition.ready;
     const { x, y } = options.origin;
     const radius = revealRadius(options.origin, { width: innerWidth, height: innerHeight });
@@ -84,5 +106,29 @@ export async function runCircularReveal(options: {
     clearTimeout(fallback);
     await applyOnce();
     delete root.dataset[flag];
+    await yieldFrame();
   }
+}
+
+/**
+ * 以起点为中心播放圆形揭示视图过渡（参考主题切换动画）：
+ * 新视图帧的 clip-path 圆从 0 扩到覆盖全屏；条件不满足时直接应用状态变化。
+ * 所有过渡统一串行排队，避免 Chromium 在 WebGL2 画布与内嵌 iframe 之上叠加视图过渡时崩溃。
+ */
+export function runCircularReveal(options: CircularRevealOptions): Promise<void> {
+  const supported = typeof document.startViewTransition === "function";
+  if (inFlight === 0 && (!supported || !resolveAnimate(options.animate))) {
+    return Promise.resolve(options.apply());
+  }
+  inFlight += 1;
+  const next = queue.catch(() => {}).then(() => executeCircularReveal(options));
+  queue = next
+    .then(
+      () => {},
+      () => {},
+    )
+    .finally(() => {
+      inFlight -= 1;
+    });
+  return next;
 }

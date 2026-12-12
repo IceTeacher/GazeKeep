@@ -20,12 +20,11 @@ const icons: Record<SettingId, typeof Timer> = {
 <section id="settings" class="settings-demo shell feature-panel" data-route="settings" data-status="idle">
   <div class="feature-copy">
     <div class="section-heading">
-      <span class="section-kicker">{c.ui.kickers.settings}</span>
       <h2>{c.settings.title}</h2>
       <p>{c.settings.text}</p>
     </div>
     <!-- 卡片取值随右侧手机内的演示同步；内屏不可用时保持 App 默认设置。 -->
-    <div class="setting-grid mt-[56px] grid grid-cols-[repeat(2,minmax(0,1fr))] gap-[14px] mobile:mt-[36px] mobile:grid-cols-[minmax(0,1fr)] mobile:gap-[10px]">
+    <div class="setting-grid mt-[44px] grid grid-cols-[repeat(2,minmax(0,1fr))] gap-[12px] mobile:mt-[32px] mobile:grid-cols-[minmax(0,1fr)] mobile:gap-[10px]">
       {c.settings.items.map((item) => {
         const Icon = icons[item.id];
         return (
@@ -36,31 +35,39 @@ const icons: Record<SettingId, typeof Timer> = {
             style={`--arc:${settingArc(item.id, DEFAULT_SETTINGS)}`}
           >
             <span
-              class="setting-dial relative grid h-[52px] w-[52px] place-items-center text-accent"
+              class="setting-dial relative grid h-[48px] w-[48px] place-items-center text-accent"
               aria-hidden="true"
             >
               <svg class="setting-ring absolute [inset:0] [transform:rotate(-90deg)]" viewBox="0 0 64 64">
                 <circle
-                  class="setting-track [stroke:color-mix(in_srgb,var(--accent)_16%,transparent)]"
+                  class="setting-track [stroke:color-mix(in_srgb,var(--text)_12%,transparent)]"
                   cx="32"
                   cy="32"
                   r="29"
                 />
                 <circle class="setting-arc" cx="32" cy="32" r="29" pathLength="100" />
               </svg>
-              <Icon size={20} stroke-width={1.6} />
+              <Icon size={18} stroke-width={1.6} />
             </span>
             <span class="setting-text grid min-w-0 gap-[2px]">
-              <span class="setting-label text-[12px] tracking-[0.08em] text-muted">{item.label}</span>
-              <strong class="setting-value text-[clamp(24px,2.3vw,32px)] [line-height:1.2] [font-weight:450] [letter-spacing:-0.04em] mobile:text-[26px]">
+              <span class="setting-label text-[12px] text-muted">{item.label}</span>
+              <strong class="setting-value text-[clamp(22px,2vw,28px)] [line-height:1.2] [font-weight:500] [letter-spacing:-0.03em] tabular-nums mobile:text-[24px]">
                 {settingValue(item.id, DEFAULT_SETTINGS, c.settings.values)}
               </strong>
-              <span class="setting-detail mt-[4px] text-[12px] [line-height:1.5] text-muted">{item.detail}</span>
+              <span class="setting-detail mt-[4px] text-[12.5px] [line-height:1.5] text-muted">{item.detail}</span>
             </span>
           </div>
         );
       })}
     </div>
+    <dl class="setting-extras">
+      {c.settings.extras.map((extra) => (
+        <div class="setting-extra-item">
+          <dt>{extra.label}</dt>
+          <dd>{extra.detail}</dd>
+        </div>
+      ))}
+    </dl>
   </div>
   <div class="device-slot" aria-hidden="true"></div>
 </section>

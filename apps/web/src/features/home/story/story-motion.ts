@@ -1,3 +1,5 @@
+import type { ShaderMood } from "../../../lib/site/global-shader.ts";
+
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const smooth = (value: number) => {
   const t = clamp(value);
@@ -47,61 +49,72 @@ export function storyPose(progress: number, mobile = false, viewportWidth = 1280
     dim: smooth((progress - 2.05) / 0.45) * (1 - smooth((progress - 3.55) / 0.45)),
   };
 }
+
+const WORKBENCH_ANGLES = Object.freeze([
+  { turn: -3, rotateX: 1, rotateZ: 0.5, scale: 1 },
+  { turn: 2.5, rotateX: -0.5, rotateZ: -0.6, scale: 1 },
+  { turn: -2.5, rotateX: 1.2, rotateZ: 0.4, scale: 1 },
+  { turn: 0, rotateX: 0, rotateZ: 0, scale: 1.02 },
+]);
+
 /**
- * 桌面功能区之间的横移：镜像第二幕到第三幕，运行方式到专注范围由右向左，专注范围到设置再回到右侧，
- * 过程中朝运动方向侧转、侧倾。
- * @param progress 0 位于出发区段，1 位于到达区段
- * @param side 到达侧：-1 左、1 右
+ * 桌面右侧固定真机工作台姿态：手机稳态驻留在右侧，不再在能力章节间左右横跳；
+ * 仅在后端(0)、范围(1)、调校(2)、诊断(3)之间切换极克制的景深呼吸角，由 followPose 平滑过渡。
  */
-export function featurePose(progress: number, viewportWidth = 1280, side: -1 | 1 = -1) {
-  const right = storyPose(4, false, viewportWidth).x,
-    travel = side * bump(progress) || 0;
-  return { x: -side * right + 2 * side * right * glide(progress), travel, rotateX: 0, ...tilt(travel) };
+export function workbenchPose(chapterIndex: number, viewportWidth = 1280) {
+  const right = storyPose(4, false, viewportWidth).x;
+  const index = Math.max(0, Math.min(WORKBENCH_ANGLES.length - 1, Math.round(chapterIndex)));
+  const angle = WORKBENCH_ANGLES[index]!;
+  return { x: right, travel: 0, ...angle };
 }
-/**
- * 到达区段的文案按手机实际横向位置淡入：越过中线后才开始显示，对应三幕文案的交叉淡入，手机掠过时不压住清晰文字。
- * @param x 阻尼跟随后的横向位置
- * @param side 手机到达侧，与 featurePose 一致
- */
-export function featureReveal(x: number, viewportWidth = 1280, side: -1 | 1 = -1) {
-  return smooth((side * x) / storyPose(4, false, viewportWidth).x);
-}
+
 /**
  * 内屏演示场景：工作流标题处自动浏览主页与设置，第一幕检测往复，第二幕滚动隐私页，
- * 运行方式轮换后端，专注范围勾选与搜索，设置区逐项修改；其余阶段不演示。
+ * 运行方式轮换后端，专注范围勾选与搜索，设置区逐项修改，运行诊断循环滚动浏览全部诊断项。
  */
 export function demoScene({ route, status, tour }: { route: string; status: string; tour: boolean }) {
   if (route === "home") return status === "sampling" ? "detect" : tour && status === "idle" ? "tour" : "none";
   if (route === "privacy") return status === "gaze_detected" ? "privacy" : "none";
-  return ({ backend: "backends", whitelist: "apps", settings: "settings" } as Record<string, string>)[route] ?? "none";
+  return (
+    (
+      { backend: "backends", whitelist: "apps", settings: "settings", diagnostics: "diagnostics" } as Record<
+        string,
+        string
+      >
+    )[route] ?? "none"
+  );
 }
-/**
- * 专注范围横移的滚动区间：运行方式列表离开设备所在高度后起步，在范围文案停靠点结束，
- * 使横移落在吸附动画的减速段，与第二幕到第三幕一致。
- * @param layout 文档坐标
- */
-export function featureSpan({
-  listBottom,
-  headingTop,
-  stageTop,
-  phoneHeight,
-  snapTop,
-  viewport,
+
+/** 根据当前滚动区段与演示状态映射全局 GemSmoke 着色器氛围模式。 */
+export function storyShaderMood({
+  route,
+  status,
+  inHero,
+  inFreeFlow,
+  inClosing,
 }: {
-  listBottom: number;
-  headingTop: number;
-  stageTop: number;
-  phoneHeight: number;
-  snapTop: number;
-  viewport: number;
-}) {
-  const end = headingTop - snapTop;
-  return { start: Math.min(listBottom - (stageTop + phoneHeight * 0.12), end - viewport * 0.25), end };
+  route: string;
+  status: string;
+  inHero: boolean;
+  inFreeFlow: boolean;
+  inClosing: boolean;
+}): ShaderMood {
+  if (inClosing) return "closing";
+  if (inFreeFlow) return "quiet";
+  if (inHero) return "hero";
+  if (status === "dim_fallback") return "dim";
+  if (status === "sampling") return "sampling";
+  if (route === "privacy" && status === "gaze_detected") return "gaze";
+  if (route === "backend" || route === "whitelist" || route === "settings" || route === "diagnostics") {
+    return "workbench";
+  }
+  return "gaze";
 }
+
 const FOLLOW_KEYS = ["x", "turn", "rotateX", "rotateZ", "scale"] as const;
 export type FollowPose = Record<(typeof FOLLOW_KEYS)[number], number>;
 /**
- * 横移与旋转的短阻尼跟随，只平滑滚轮台阶；停止后收敛到同一位置姿态。
+ * 位置与旋转的短阻尼跟随，平滑滚轮台阶与工作台章节切换；停止后收敛到同一位置姿态。
  * @param dt 毫秒
  */
 export function followPose<T extends FollowPose>(current: T | undefined, target: T, dt: number, tau = 120): T {

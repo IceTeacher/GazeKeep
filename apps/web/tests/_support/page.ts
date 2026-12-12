@@ -1,4 +1,5 @@
 import { inject } from "vitest";
+import { commands } from "vitest/browser";
 import "../../src/styles/tailwind.css";
 import "../../src/features/home/home.css";
 import "../../src/features/changelog/changelog.css";
@@ -45,6 +46,7 @@ export async function mountWebsite(
   { theme = "dark" as "dark" | "light" | "system", showcase = { mode: "ready", calls: [] } as ShowcaseControl } = {},
 ) {
   const initialUrl = `${location.pathname}${location.search}${location.hash}`;
+  await commands.resetPointer();
   const page = inject("pages")[lang];
   const root = document.documentElement;
   root.lang = page.lang;

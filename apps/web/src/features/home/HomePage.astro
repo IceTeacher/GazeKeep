@@ -9,6 +9,7 @@ import WorkflowSection from "./sections/WorkflowSection.astro";
 import BackendsSection from "./sections/BackendsSection.astro";
 import WhitelistSection from "./sections/WhitelistSection.astro";
 import SettingsSection from "./sections/SettingsSection.astro";
+import DiagnosticsSection from "./sections/DiagnosticsSection.astro";
 import PrivacySection from "./sections/PrivacySection.astro";
 import StartSection from "./sections/StartSection.astro";
 import FaqSection from "./sections/FaqSection.astro";
@@ -27,7 +28,7 @@ const { content: c } = Astro.props;
   <SiteHeader content={c} />
   <button id="retry-hit" aria-label={c.retry} hidden></button>
   <main id="main">
-    <!-- 首屏至设置区共用同一部 sticky 手机，各区段必须同处一个滚动叙事容器。 -->
+    <!-- 首屏至运行诊断区共用同一部 sticky 手机，各区段必须同处一个滚动叙事容器。 -->
     <div id="showcase-story">
       <HeroSection content={c} />
       <PhoneStage content={c} />
@@ -35,6 +36,7 @@ const { content: c } = Astro.props;
       <BackendsSection content={c} />
       <WhitelistSection content={c} />
       <SettingsSection content={c} />
+      <DiagnosticsSection content={c} />
     </div>
     <div class="free-flow">
       <PrivacySection content={c} />
@@ -56,6 +58,12 @@ const { content: c } = Astro.props;
       locale: c.locale,
     }).replace(/</g, "\\u003c")}
   />
+  <script is:inline>
+    // 直接通过 Font Loading API 触发同源 @font-face 加载，避免 Safari link[rel=preload] 重复下载与闲置告警。
+    try {
+      void document.fonts?.load?.('400 16px "GazeKeep Showcase Sans"');
+    } catch {}
+  </script>
   <script>
     import { initHome } from "./showcase/init-home";
     initHome();

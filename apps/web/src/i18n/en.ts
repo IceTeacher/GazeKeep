@@ -1,43 +1,43 @@
 import type { SiteContent } from "./content";
 export const en = {
   locale: "en",
-  title: "GazeKeep - Stay in the moment",
+  title: "GazeKeep - Keep the light while you look",
   description:
-    "Offline gaze-based screen keeping for Android. Brief checks near timeout keep your screen awake while you look. Uncertain results let it sleep.",
-  ogImageAlt: "GazeKeep website hero: Stay in the moment, with a phone showing the GazeKeep home screen",
+    "Offline gaze-based screen keeping for Android. Samples briefly near timeout, extends sleep while you look, and rests normally whenever uncertain.",
+  ogImageAlt: "GazeKeep hero: Keep the light while you look, alongside a phone running the live GazeKeep interface",
   nav: ["How it works", "Backends", "Privacy", "FAQ"],
   download: "Download APK",
   source: "View source",
   theme: { label: "Change theme", system: "System", light: "Light", dark: "Dark" },
   menu: "Navigation menu",
   hero: {
-    title: ["Stay in the moment.", "Keep the light."],
+    title: ["Keep the light", "while you look."],
     subtitle:
-      "Keep reading, without another tap.\nA little understanding for Android devices without built-in gaze detection.",
-    pills: ["On-device processing", "No internet permission", "Brief checks near timeout"],
+      "On-device gaze detection for Android.\nSamples the front camera briefly near timeout, entirely offline with no internet permission.",
+    facts: ["On-device inference", "No internet permission", "0.6–0.9 s brief check"],
     explore: "See how it works",
   },
   story: {
-    title: "A little attention.\nOnly when needed.",
-    intro: "A brief check. A considered decision. One less interruption.",
+    title: "Only when\nthe screen fades.",
+    intro: "Idle until the display is about to dim. One short check, then the camera closes.",
     steps: [
       {
-        title: "Almost asleep? A quick check.",
-        text: "The front camera wakes briefly near screen timeout, then closes as soon as the check finishes. Your reading keeps its rhythm.",
+        title: "Just before dim, one brief glance.",
+        text: "Near screen timeout, GazeKeep verifies proximity, ambient light and orientation first, then captures 1–3 front-camera frames and closes the camera immediately.",
         route: "home",
         state: "sampling",
         effect: "camera-pulse",
       },
       {
-        title: "Still looking? Keep reading.",
-        text: "When you are facing the screen, GazeKeep delays sleep. Stay with the article, document or recipe in front of you.",
+        title: "Still facing the page, light stays.",
+        text: "A confirmed single forward gaze extends the system timeout once. Long articles, manuals and recipes stay readable without another tap.",
         route: "privacy",
         state: "gaze_detected",
         effect: "screen-glow",
       },
       {
-        title: "Uncertain? Let it rest.",
-        text: "Low light, a turned head, multiple faces or an unavailable camera let the system follow its normal timeout.",
+        title: "When unclear, let it rest.",
+        text: "Dark rooms, turned heads, multiple faces or a busy camera all defer to Android's normal timeout. Sleep is always the safe default.",
         route: "privacy",
         state: "dim_fallback",
         effect: "screen-dim",
@@ -45,85 +45,127 @@ export const en = {
     ],
   },
   backends: {
-    title: "Your device.\nYour way to connect.",
-    intro: "Three backends, one gaze experience. Automatic mode selects a ready backend for your environment.",
+    title: "Three backends.\nOne quiet habit.",
+    intro:
+      "Automatic mode picks the highest ready tier across LSPosed, Shizuku and Accessibility, with disconnect alerts and recovery.",
     items: [
       {
         id: "lsposed",
         name: "LSPosed",
-        tag: "System integration",
-        text: "Hooks into the system screen-timeout flow. Built for devices with an existing LSPosed setup.",
-        requirement: "Root, LSPosed and system framework scope required",
+        tag: "System framework",
+        text: "Hooks system screen-timeout timing directly for exact foreground matching and timeout extension.",
+        requirement: "Requires Root, LSPosed and System Framework scope",
       },
       {
         id: "shizuku",
         name: "Shizuku",
-        tag: "No root needed",
-        text: "Works through the authorized Shizuku service. For users comfortable with wireless debugging.",
-        requirement: "Start Shizuku and grant permission",
+        tag: "No root",
+        text: "Connects through authorized Shizuku services for precise control via wireless debugging.",
+        requirement: "Requires running Shizuku with permission granted",
       },
       {
         id: "accessibility",
         name: "Accessibility",
-        tag: "Simple setup",
-        text: "Enable the accessibility service in system settings for another way to use GazeKeep.",
-        requirement: "Manually enable the accessibility service",
+        tag: "Standard Android",
+        text: "Enables directly in system Accessibility settings without root or ADB tools.",
+        requirement: "Requires enabling the accessibility service",
       },
     ],
   },
   whitelist: {
-    title: "Give your focus\na place to stay.",
-    text: "Choose your reader, browser and document apps. By default GazeKeep acts only in apps on your list, which starts empty after installation; or exclude apps such as video, camera and navigation instead. If the foreground app cannot be confirmed, the screen sleeps. The phone demo switches between whitelist and blacklist while toggling and searching apps.",
-    scopeLabel: "App scope demo mode",
+    title: "Awake only\nwhere you read.",
+    text: "Starts in Whitelist only with an empty list so nothing runs uninvited. Choose readers, browsers and docs, or switch to Blacklist to skip video and navigation apps.",
+    scopeLabel: "App scope mode",
     modes: [
       {
         id: "whitelist",
         label: "Whitelist only",
-        summary: "Keep the screen awake only in selected reading and document apps",
+        summary: "Keep awake only inside selected reading and document apps",
       },
-      {
-        id: "blacklist",
-        label: "Blacklist",
-        summary: "Keep awake globally while excluding video, camera and navigation apps",
-      },
+      { id: "blacklist", label: "Blacklist", summary: "Keep awake globally while skipping video and navigation apps" },
+    ],
+    notes: [
+      "Camera apps are automatically bypassed in every mode",
+      "Unknown foreground packages always let the screen sleep",
+      "Whitelist and blacklist persist separately without overwriting",
     ],
   },
   settings: {
-    title: "Every detail,\nthe way you like it.",
-    text: "Adjust the detection lead time, sensitivity and maximum keep-awake time at any time. With the LSPosed backend, you can also hide the camera privacy indicator while sampling. The phone demo changes these settings one by one.",
+    title: "Tuned to\nyour pace.",
+    text: "Adjust lead time, sensitivity, maximum hold and indicator suppression anytime, backed by charging, orientation and battery safeguards.",
     items: [
-      { id: "lead", label: "Detection lead time", detail: "Time to detect before dimming · 5 s, 8 s or custom" },
-      { id: "sensitivity", label: "Sensitivity", detail: "Standard: face forward, eyes open · Relaxed: face forward" },
+      { id: "lead", label: "Detection lead time", detail: "Window before dimming: 5 s, 8 s or custom" },
+      { id: "sensitivity", label: "Sensitivity", detail: "Standard needs eyes open; Relaxed fits reflective glasses" },
       {
         id: "max_hold",
         label: "Maximum keep-awake time",
-        detail: "Sleeps once on the system timeout at the limit · Customizable, including unlimited",
+        detail: "Sleeps once after 30 min by default, customizable or unlimited",
       },
       {
         id: "hide_indicator",
         label: "Hide camera privacy indicator",
-        detail: "Experimental · LSPosed backend only, off by default",
+        detail: "Experimental; suppresses the green dot for GazeKeep via LSPosed only",
       },
+    ],
+    extras: [
+      {
+        label: "Charging exemption",
+        detail: "Optionally bypass the hold cap while plugged in and restore it on unplug",
+      },
+      {
+        label: "Face-down & power gates",
+        detail: "Skips checks when face-down, in Battery Saver or below 15% battery",
+      },
+      {
+        label: "Single-frame fast path",
+        detail: "Shortens lead time and finishes in one frame after consecutive gazes",
+      },
+      { label: "Offline backup & tile", detail: "Export and restore lists locally, plus a Quick Settings tile" },
     ],
     values: { seconds: "{n} s", minutes: "{n} min", standard: "Standard", loose: "Relaxed", on: "On", off: "Off" },
   },
-  privacy: {
-    title: "Keep the moment.\nNever the picture.",
-    text: "Processing stays on your device. The app has no internet permission. Read the commitments, then explore the source.",
-    labels: ["Brief checks", "Frames stay in memory", "Sleep when uncertain"],
-    permission: "Merged app permissions · Internet permission removed",
-  },
-  start: {
-    title: "Start with your next read.",
-    steps: [
-      { title: "Download and install", text: "Get the APK from GitHub Releases and install it." },
+  diagnostics: {
+    title: "Every decision,\nexplained.",
+    text: "Built-in diagnostics gather the last verdict or skip reason, camera availability, backend readiness and battery gates on a single screen.",
+    items: [
       {
-        title: "Connect and check",
-        text: "Set up a backend, allow the camera, then complete both self-test steps: looking and looking away.",
+        label: "Last verdict & skip reason",
+        detail: "Shows whether timeout extended or skipped due to scope, light or battery",
       },
       {
-        title: "Choose apps and enable",
-        text: "Choose an app scope and select apps, set a protection limit, then turn on GazeKeep.",
+        label: "Camera & sensor readiness",
+        detail: "Confirms front-camera permission, availability and posture gates",
+      },
+      {
+        label: "Backend health & guidance",
+        detail: "Verifies active tier readiness and links directly to restricted settings",
+      },
+      {
+        label: "24-hour local logs",
+        detail: "Off by default; records enums and latency only, purged after 24 h or toggle off",
+      },
+    ],
+  },
+  privacy: {
+    title: "Keep the moment.\nNever the frame.",
+    text: "All inference runs locally on-device and network permissions are stripped at build time. Three commitments live in the app, the code and CI checks.",
+    labels: ["Brief checks", "Frames stay in memory", "Sleep when uncertain"],
+    permission: "Inspect AndroidManifest.xml network permission removal",
+  },
+  start: {
+    title: "Ready for your next read.",
+    steps: [
+      {
+        title: "Install the release APK",
+        text: "Download your ABI build from GitHub Releases; official packages share one signature for in-place upgrades.",
+      },
+      {
+        title: "Connect and self-test",
+        text: "Prepare LSPosed, Shizuku or Accessibility, allow camera access, and finish the two-step gaze check.",
+      },
+      {
+        title: "Pick apps and switch on",
+        text: "Select reading apps in your scope, adjust protection limits or add the Quick Settings tile, then enable GazeKeep.",
       },
     ],
   },
@@ -166,7 +208,7 @@ export const en = {
       {
         question: "GazeKeep is enabled, so why does the screen still sleep in some apps?",
         answer:
-          'Check in this order:\n1. Check the Home status card: It shows the exact "Last check" or "Last skip" reason (not whitelisted, Battery Saver active, low battery, too dark, etc.).\n2. Check App scope & list: "Whitelist only" is active by default with an empty list. Preinstalled system apps are hidden by default—tap "More options → Show system apps" in the App list if needed. Camera apps are always skipped.\n3. Check power gates: "Pause on Battery Saver" and "Low battery threshold" (15% or below while unplugged) are enabled by default.\n4. Tune lead time & max hold: If your device dims quickly or wakes the camera slowly, increase "Detection lead time" above 8 s. Reaching "Maximum keep-awake time" (30 min by default) intentionally lets the screen sleep once until you touch it.\n5. Inspect Detailed logs: Enable Settings → Detailed logs and reproduce once to see the exact per-round reason (kept for 24 h, cleared immediately when turned off).',
+          'Check in this order:\n1. Check the Home status card and Diagnostics: They show the exact "Last check" or "Last skip" reason (not whitelisted, Battery Saver active, low battery, too dark, etc.).\n2. Check App scope & list: "Whitelist only" is active by default with an empty list. Preinstalled system apps are hidden by default—tap "More options → Show system apps" in the App list if needed. Camera apps are always skipped.\n3. Check power gates: "Pause on Battery Saver" and "Low battery threshold" (15% or below while unplugged) are enabled by default.\n4. Tune lead time & max hold: If your device dims quickly or wakes the camera slowly, increase "Detection lead time" above 8 s. Reaching "Maximum keep-awake time" (30 min by default) intentionally lets the screen sleep once until you touch it.\n5. Inspect Detailed logs: Enable Settings → Detailed logs and reproduce once to see the exact per-round reason (kept for 24 h, cleared immediately when turned off).',
       },
       {
         question: "Which APK from GitHub Releases should I download, and will upgrading keep my settings?",
@@ -176,8 +218,8 @@ export const en = {
     ],
   },
   footer: {
-    title: "More attention\nfor your world.",
-    text: "An open-source Android utility. Yours to control, explore and improve.",
+    title: "Stay with what\nyou are reading.",
+    text: "Open-source on-device gaze keeping for Android, released under MIT.",
     docs: "User guide",
     license: "License",
     openSource: "On-device offline · MIT License",
@@ -188,7 +230,6 @@ export const en = {
     nav: "Changelog",
     title: "Changelog - GazeKeep",
     description: "Explore GazeKeep releases, new features, improvements, bug fixes, and setup steps.",
-    kicker: "Release history",
     heading: "Changelog",
     intro: "Track new capabilities, power optimizations, bug fixes, and setup notes across GazeKeep releases.",
     backHome: "Back to home",
@@ -202,7 +243,7 @@ export const en = {
     heading: "Roadmap",
     title: "Roadmap - GazeKeep",
     description: "See what GazeKeep has shipped, what we plan to work on, and which Android devices have been tested.",
-    intro: "GazeKeep releases and upcoming work for Android.",
+    intro: "GazeKeep releases and upcoming physical-device validation for Android.",
     pageNav: "Roadmap sections",
     releasedTitle: "Released",
     plannedTitle: "Up next",
@@ -288,6 +329,7 @@ export const en = {
     backend_accessibility: "Accessibility · Demo ready",
     scope_whitelist: "Whitelist only · Demo",
     scope_blacklist: "Blacklist · Demo",
+    diagnostics_ready: "Diagnostics · Live view",
   },
   hint: {
     touch: "Tap to use · hold, then swipe to scroll",
@@ -296,15 +338,7 @@ export const en = {
   tour: "Stays on while you look",
   ui: {
     skip: "Skip to content",
-    productNote: "A little understanding. For Android.",
-    kickers: {
-      workflow: "Considered by design",
-      backends: "Three ways to connect",
-      whitelist: "Your focus, your rules",
-      settings: "Tuned to you",
-      privacy: "Privacy starts with restraint.",
-    },
-    tagline: "Stay in the moment.",
+    tagline: "Keep the light while you look.",
     switchLanguage: "切换至中文",
     languageShort: "中文",
     languageName: "中文",

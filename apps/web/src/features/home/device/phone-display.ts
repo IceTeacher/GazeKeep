@@ -30,7 +30,7 @@ export function initPhoneDisplay() {
   let library: typeof Three | undefined,
     renderer: Three.WebGLRenderer | undefined,
     scene: Three.Scene | undefined,
-    camera: Three.PerspectiveCamera | undefined,
+    camera: Three.PerspectiveCamera | Three.OrthographicCamera | undefined,
     body: Three.Group | undefined,
     projection: Three.Matrix4 | undefined,
     bodyProjection: Three.Matrix4 | undefined,
@@ -51,7 +51,8 @@ export function initPhoneDisplay() {
     hostHeight = 0,
     hostLeft = 0,
     rigHeight = 0,
-    appliedShift = 0;
+    appliedShift = 0,
+    lastPoseKey = "";
   function measure() {
     const box = host.getBoundingClientRect();
     hostWidth = box.width;
@@ -77,8 +78,15 @@ export function initPhoneDisplay() {
     let points: number[][];
     if (library && camera && body && projection && bodyProjection && combined && !failed) {
       const T = library;
-      camera.aspect = width / height;
-      camera.fov = T.MathUtils.radToDeg(2 * Math.atan(height / (2 * displayScale * 1800)));
+      if (camera instanceof T.OrthographicCamera) {
+        camera.right = width / (2 * displayScale);
+        camera.left = -camera.right;
+        camera.top = height / (2 * displayScale);
+        camera.bottom = -camera.top;
+      } else {
+        camera.aspect = width / height;
+        camera.fov = T.MathUtils.radToDeg(2 * Math.atan(height / (2 * displayScale * camera.position.z)));
+      }
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
       body.position.x = 0;
@@ -195,7 +203,13 @@ export function initPhoneDisplay() {
       bodyProjection = new T.Matrix4();
       combined = new T.Matrix4();
       scene = new T.Scene();
-      camera = new T.PerspectiveCamera(30, 1, 1, 5000);
+      // Linux WebKit 的软件合成路径会忽略 matrix3d 的透视分量，即使 DOM 边界仍正确。
+      // 让机身、屏幕与触点共用正交投影，保留三轴旋转，避免内屏从边框滑出。
+      const linuxWebKit =
+        navigator.platform.startsWith("Linux") &&
+        /AppleWebKit\/.*Version\/.*Safari\//.test(navigator.userAgent) &&
+        !/Chrom(e|ium)\//.test(navigator.userAgent);
+      camera = linuxWebKit ? new T.OrthographicCamera(-1, 1, 1, -1, 1, 5000) : new T.PerspectiveCamera(30, 1, 1, 5000);
       camera.position.z = 1800;
       body = new T.Group();
       scene.add(body);
@@ -214,8 +228,8 @@ export function initPhoneDisplay() {
         shape.quadraticCurveTo(x, y, x + r, y);
         return shape;
       }
-      const alloy = new T.MeshPhysicalMaterial({ color: 0x79847f, metalness: 0.75, roughness: 0.23, clearcoat: 0.7 });
-      const black = new T.MeshStandardMaterial({ color: 0x101814, metalness: 0.25, roughness: 0.3 });
+      const alloy = new T.MeshPhysicalMaterial({ color: 0x8e9299, metalness: 0.82, roughness: 0.22, clearcoat: 0.65 });
+      const black = new T.MeshStandardMaterial({ color: 0x0d0d0f, metalness: 0.25, roughness: 0.28 });
       const shell = new T.ExtrudeGeometry(rounded(PHONE.width - 8, PHONE.height - 8, PHONE.radius - 4), {
         depth: PHONE.depth - 8,
         bevelEnabled: true,
@@ -239,10 +253,10 @@ export function initPhoneDisplay() {
       const power = new T.Mesh(powerGeometry, alloy);
       power.position.set(PHONE.width / 2 + 1, 40, 0);
       body.add(power);
-      scene.add(new T.HemisphereLight(0xf1fff7, 0x37463e, 3));
+      scene.add(new T.HemisphereLight(0xfafafa, 0x3f3f46, 3));
       for (const [color, intensity, x, y, z] of [
         [0xffffff, 5, -500, 600, 1000],
-        [0xb7f2da, 3, 600, 100, 600],
+        [0xd4d4d8, 3.2, 600, 100, 600],
         [0xffffff, 4, -400, -200, -300],
       ]) {
         const light = new T.DirectionalLight(color, intensity);
@@ -274,6 +288,9 @@ export function initPhoneDisplay() {
   return {
     /** 在滚动帧内同步绘制，避免设备姿态落后 CSS 平移一帧。 */
     update(next: PhonePose) {
+      const key = `${next.rotateX}:${next.rotateY}:${next.rotateZ}:${next.scale ?? 1}:${next.offsetY ?? 0}:${next.gripProgress ?? ""}:${next.shift ?? 0}:${hostWidth}:${hostHeight}:${Boolean(renderer)}:${failed}`;
+      if (posed && key === lastPoseKey) return;
+      lastPoseKey = key;
       pose = next;
       posed = true;
       appliedShift = next.shift ?? 0;

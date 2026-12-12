@@ -13,62 +13,74 @@
 
 @layer base {
   /*
-   * 颜色令牌：页面、组件与脚本只引用这里的变量，不再内联色值。
-   * 品牌色（主题绿、按钮文字、握持手部肤色）明暗主题共用，切换主题只改变表面色。
+   * 全局黑白灰光学色彩令牌（详见根目录 DESIGN.md）。
+   * 默认深色（暗室光学黑），浅色（哑光银盐白）按 data-theme="light" 覆盖。
+   * 仅保留 --hardware-indicator 用于采样瞬间模拟 Android 12+ 相机隐私绿点，严禁用于常规 UI。
    */
   :root {
-    --accent: #14795e;
-    --accent-ink: #fff;
+    --bg: #09090b;
+    --surface-1: #111114;
+    --surface-2: #18181c;
+    --panel: var(--surface-1);
+    --panel-hover: var(--surface-2);
+    --text: #f4f4f5;
+    --muted: #a1a1aa;
+    --line: rgba(255, 255, 255, 0.09);
+    --accent: #fafafa;
+    --accent-ink: #09090b;
+    --hardware-indicator: #22c55e;
+    --shadow: rgba(0, 0, 0, 0.55);
+
+    /* 路线图特色卡片：深灰高阶单色容器。 */
+    --roadmap-accent: #f4f4f5;
+    --roadmap-release-bg: #141418;
+    --roadmap-release-ink: #f4f4f5;
+    --roadmap-release-muted: #a1a1aa;
+
+    /* 持机手部剪影：保留原有暖调手部轮廓色。 */
     --hand-skin: #ed9da0;
-  }
-  /* 表面色：默认深色，浅色主题覆盖。 */
-  :root {
-    --bg: #080d18;
-    --panel: #101820;
-    --panel-hover: #162d29;
-    --text: #edf2f7;
-    --muted: #a0acbd;
-    --line: #ffffff14;
-    --hero-start: #142b29;
-    --shadow: #0009;
-    --roadmap-accent: #82c5ae;
-    --roadmap-release-bg: #163b32;
-    --roadmap-release-ink: #f0fbf6;
-    --roadmap-release-muted: #b9ded1;
-    /* 首屏 Shader 的底色与染色。 */
-    --shader-base: #080d18;
-    --shader-tint: #377e68;
-    /* 手机内屏与机身。 */
-    --phone-screen: #000;
-    --phone-foreground: #f2f4f7;
-    --device-bezel: #6c7670;
-    --device-frame: #202824;
-    --device-drop: #0003;
-    --camera-body: #03060a;
-    --camera-ring: #ffffff0a;
-    --camera-lens: #1b3048;
-    --screen-off: #000;
-    --placeholder-ink: #a0acbd;
-    --loader-track: #ffffff20;
+
+    /* 手机内屏与钛灰机身降级。 */
+    --phone-screen: #000000;
+    --phone-foreground: #f4f4f5;
+    --device-bezel: #71717a;
+    --device-frame: #18181b;
+    --device-drop: rgba(0, 0, 0, 0.45);
+    --camera-body: #050507;
+    --camera-ring: rgba(255, 255, 255, 0.08);
+    --camera-lens: #27272a;
+    --screen-off: #000000;
+    --placeholder-ink: #a1a1aa;
+    --loader-track: rgba(255, 255, 255, 0.14);
     color-scheme: dark;
   }
+
   :root[data-theme="light"] {
-    --bg: #f4f7fa;
-    --panel: #fff;
-    --panel-hover: #e9f4f0;
-    --text: #172b38;
-    --muted: #536674;
-    --line: #172b381a;
-    --hero-start: #e3efea;
-    --shadow: #24405025;
-    --roadmap-accent: var(--accent);
-    --roadmap-release-bg: #d6eae2;
-    --roadmap-release-ink: #17392f;
-    --roadmap-release-muted: #395d51;
-    --shader-base: #f4f7fa;
-    --shader-tint: #b4d5c7;
+    --bg: #fafafa;
+    --surface-1: #f1f1f3;
+    --surface-2: #e7e7eb;
+    --panel: var(--surface-1);
+    --panel-hover: var(--surface-2);
+    --text: #09090b;
+    --muted: #52525b;
+    --line: rgba(9, 9, 11, 0.1);
+    --accent: #09090b;
+    --accent-ink: #fafafa;
+    --hardware-indicator: #16a34a;
+    --shadow: rgba(9, 9, 11, 0.12);
+
+    --roadmap-accent: #09090b;
+    --roadmap-release-bg: #ececf0;
+    --roadmap-release-ink: #09090b;
+    --roadmap-release-muted: #52525b;
+
+    --hand-skin: #ed9da0;
+
     --phone-screen: #f7f7f7;
-    --phone-foreground: #202124;
+    --phone-foreground: #18181b;
+    --device-bezel: #a1a1aa;
+    --device-frame: #27272a;
+    --device-drop: rgba(9, 9, 11, 0.16);
     color-scheme: light;
   }
 
@@ -80,6 +92,7 @@
     font-synthesis: none;
     scroll-padding-top: 100px;
   }
+
   * {
     @apply box-border;
   }
@@ -89,7 +102,14 @@
   }
   body {
     margin: 0;
+    position: relative;
+    background: var(--bg);
     @apply overflow-x-clip;
+  }
+  main,
+  .footer {
+    position: relative;
+    z-index: 1;
   }
   button,
   a {
@@ -105,39 +125,43 @@
     @apply no-underline;
   }
   button:focus-visible,
-  a:focus-visible {
+  a:focus-visible,
+  summary:focus-visible {
     outline: 2px solid var(--accent);
-    outline-offset: 6px;
+    outline-offset: 4px;
   }
   svg {
     @apply shrink-0;
   }
   p {
-    line-height: 1.9;
+    line-height: 1.78;
     color: var(--muted);
     margin: 0;
+    text-wrap: pretty;
   }
   h1,
   h2,
   h3 {
     margin: 0;
-    font-weight: 550;
-    letter-spacing: -0.045em;
+    font-weight: 560;
+    letter-spacing: -0.035em;
+    color: var(--text);
+    text-wrap: balance;
   }
   h1 {
-    font-size: clamp(50px, 6.5vw, 88px);
-    line-height: 1.22;
-    letter-spacing: -0.065em;
+    font-size: clamp(44px, 5.6vw, 78px);
+    line-height: 1.12;
+    letter-spacing: -0.04em;
   }
   h2 {
-    font-size: clamp(32px, 4.5vw, 56px);
-    line-height: 1.3;
+    font-size: clamp(30px, 3.6vw, 48px);
+    line-height: 1.2;
     @apply whitespace-pre-line;
   }
   h3 {
-    font-size: 23px;
-    line-height: 1.5;
-    letter-spacing: -0.025em;
+    font-size: 21px;
+    line-height: 1.4;
+    letter-spacing: -0.02em;
   }
   .shell {
     width: min(1200px, calc(100% - 96px));
@@ -149,36 +173,84 @@
     z-index: 100;
     background: var(--accent);
     color: var(--accent-ink);
-    padding: 14px;
+    padding: 14px 18px;
+    font-weight: 600;
   }
   .skip-link:focus {
     top: 0;
   }
+
+  /* 全局单实例 GemSmoke 着色器画布：固定在最底层，随滚动与区段氛围平滑调节透明度。 */
+  .global-shader {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+    opacity: var(--shader-opacity, 0.85);
+    transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    background: radial-gradient(
+      ellipse 62% 54% at 68% 44%,
+      color-mix(in srgb, var(--text) 11%, transparent),
+      transparent 70%
+    );
+  }
+  .global-shader[hidden] {
+    display: none;
+  }
+  .global-shader canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  :root[data-shader-active="true"] .global-shader {
+    background: transparent;
+  }
+  .global-shader[data-mood="dim"] {
+    background: transparent;
+  }
+  .global-shader[data-mood="workbench"],
+  .global-shader[data-mood="quiet"],
+  .global-shader[data-mood="subpage"] {
+    background: radial-gradient(
+      ellipse 52% 48% at 82% 22%,
+      color-mix(in srgb, var(--text) 7%, transparent),
+      transparent 68%
+    );
+  }
+  .global-shader[data-mood="closing"] {
+    background: radial-gradient(
+      ellipse 56% 48% at 50% 62%,
+      color-mix(in srgb, var(--text) 9%, transparent),
+      transparent 70%
+    );
+  }
+
   .button {
     @apply inline-flex items-center justify-center;
-    gap: 22px;
+    gap: 14px;
     background: var(--accent);
     color: var(--accent-ink);
     border: 1px solid transparent;
-    border-radius: 50px;
-    padding: 16px 25px;
+    border-radius: 999px;
+    padding: 14px 24px;
     font-size: 14px;
     @apply font-semibold;
     transition:
-      transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1),
-      filter 0.25s,
-      box-shadow 0.25s;
+      transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1),
+      opacity 0.2s,
+      background-color 0.2s;
   }
   .button.small {
-    padding: 10px 17px;
-    gap: 12px;
-    font-size: 12px;
+    padding: 9px 16px;
+    gap: 8px;
+    font-size: 12.5px;
   }
   .text-link {
-    @apply inline-flex;
-    gap: 18px;
-    @apply items-center;
+    @apply inline-flex items-center;
+    gap: 10px;
     font-size: 14px;
+    color: var(--muted);
   }
   .icon-button {
     border: 0;
@@ -192,32 +264,24 @@
     @apply inline-grid place-items-center;
   }
   .tiny-dot {
-    @apply inline-block;
+    @apply inline-block shrink-0;
     width: 5px;
     height: 5px;
     background: var(--accent);
     border-radius: 50%;
-    box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 44%, transparent);
-    @apply shrink-0;
   }
   .section-heading p {
-    max-width: 460px;
-    margin-top: 24px;
-    font-size: 15px;
+    max-width: 480px;
+    margin-top: 20px;
+    font-size: 15.5px;
   }
-  .section-kicker {
-    @apply block;
-    color: var(--accent);
-    font-size: 12px;
-    letter-spacing: 0.12em;
-    margin-bottom: 22px;
-  }
+
   @media (max-width: 1050px) {
     .shell {
       width: calc(100% - 64px);
     }
     .section-heading h2 {
-      font-size: 40px;
+      font-size: 36px;
     }
   }
   @media (max-width: 760px) {
@@ -229,10 +293,10 @@
     }
     h2,
     .section-heading h2 {
-      font-size: 34px;
+      font-size: 30px;
     }
     .section-heading p {
-      font-size: 13px;
+      font-size: 14px;
     }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -244,27 +308,27 @@
       scroll-behavior: auto !important;
     }
   }
-}
-
-/*
- * 导航顶部透明，不加分隔线；滚动后由两层伪元素承托模糊并交叉淡入。
- * 首屏层用半透明底色、不增饱和并向下渐隐，融入着色的 Shader 底；
- * 正文层以 84% 页面底色承托模糊，避免下方彩色内容被饱和放大成色块。
- */
-/* 英文标题在首页与子页沿用同一字号上限和字距，优先级高于页面默认标题。 */
-html[lang="en"] h1 {
-  font-size: clamp(48px, 5.2vw, 72px);
-  letter-spacing: -0.065em;
-}
-html[lang="en"] h2 {
-  letter-spacing: -0.06em;
-}
-@media (max-width: 760px) {
-  html[lang="en"] h1 {
-    font-size: clamp(40px, 10vw, 62px);
+  @media (forced-colors: active) {
+    .button {
+      border-color: ButtonText;
+    }
   }
 }
 
+html[lang="en"] h1 {
+  font-size: clamp(40px, 4.8vw, 68px);
+  letter-spacing: -0.038em;
+}
+html[lang="en"] h2 {
+  letter-spacing: -0.032em;
+}
+@media (max-width: 760px) {
+  html[lang="en"] h1 {
+    font-size: clamp(36px, 9.2vw, 52px);
+  }
+}
+
+/* 顶部导航：极简无框，滚动后以无边框羽化微雾自然融入全局光场。 */
 .nav-wrap {
   @apply fixed;
   inset: 0 0 auto;
@@ -279,20 +343,33 @@ html[lang="en"] h2 {
   inset: 0;
   z-index: -1;
   @apply pointer-events-none opacity-0;
-  transition: opacity 0.3s;
+  transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .nav-wrap::before {
-  bottom: -28px;
-  background: color-mix(in srgb, var(--bg) 72%, transparent);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
-  -webkit-mask-image: linear-gradient(#000 60%, transparent);
-  mask-image: linear-gradient(#000 60%, transparent);
+  bottom: -36px;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--bg) 58%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 24%, transparent) 64%,
+    transparent 100%
+  );
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 44%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 44%, transparent 100%);
 }
 .nav-wrap::after {
-  background: color-mix(in srgb, var(--bg) 84%, transparent);
-  -webkit-backdrop-filter: saturate(1.8) blur(20px);
-  backdrop-filter: saturate(1.8) blur(20px);
+  bottom: -32px;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--bg) 68%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 36%, transparent) 66%,
+    transparent 100%
+  );
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 52%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 52%, transparent 100%);
 }
 .nav-wrap[data-scrolled="true"][data-zone="hero"]::before,
 .nav-wrap[data-scrolled="true"][data-zone="content"]::after {
@@ -304,39 +381,35 @@ html[lang="en"] h2 {
   gap: 30px;
 }
 .brand {
-  @apply flex;
+  @apply flex items-center;
   gap: 10px;
-  @apply items-center;
-  font-size: 21px;
-  font-weight: 650;
-  letter-spacing: -0.6px;
+  font-size: 19px;
+  font-weight: 620;
+  letter-spacing: -0.03em;
+  color: var(--text);
 }
 .brand img {
-  border-radius: 9px;
+  border-radius: 8px;
 }
 .nav-links,
 .nav-actions {
-  @apply flex;
-  gap: 30px;
-  @apply items-center;
+  @apply flex items-center;
+  gap: 28px;
 }
 .nav-links {
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--muted);
 }
 .nav-links a {
   @apply whitespace-nowrap;
 }
 .nav-links a[aria-current="page"] {
-  color: var(--accent);
-  font-weight: 550;
-}
-.nav-links a:hover {
-  color: var(--accent);
+  color: var(--text);
+  font-weight: 560;
 }
 .nav-actions {
-  gap: 16px;
-  font-size: 12px;
+  gap: 14px;
+  font-size: 12.5px;
 }
 #menu-toggle,
 .mobile-menu {
@@ -358,31 +431,31 @@ html[lang="en"] h2 {
   }
   .nav-wrap[data-menu="true"]::after {
     @apply opacity-100;
-    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    bottom: 0;
+    background: color-mix(in srgb, var(--bg) 94%, transparent);
+    -webkit-mask-image: none;
+    mask-image: none;
   }
   .mobile-menu {
-    @apply absolute;
+    @apply absolute grid;
     inset: 100% 0 auto;
-    @apply grid;
-    background: color-mix(in srgb, var(--bg) 92%, transparent);
-    -webkit-backdrop-filter: saturate(1.8) blur(20px);
-    backdrop-filter: saturate(1.8) blur(20px);
-    box-shadow: 0 12px 32px -14px var(--shadow);
+    background: color-mix(in srgb, var(--bg) 95%, transparent);
+    border-bottom: 1px solid var(--line);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
     max-height: calc(100svh - var(--header-h) - env(safe-area-inset-top));
     overflow-y: auto;
-    @apply opacity-0;
+    @apply pointer-events-none invisible opacity-0;
     transform: translateY(-6px);
     transform-origin: top center;
-    @apply pointer-events-none invisible;
     transition:
       opacity 0.22s cubic-bezier(0.2, 0.7, 0.2, 1),
       transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1),
       visibility 0s linear 0.22s;
   }
   .nav-wrap[data-menu="true"] .mobile-menu {
-    @apply opacity-100;
+    @apply pointer-events-auto visible opacity-100;
     transform: translateY(0);
-    @apply pointer-events-auto visible;
     transition:
       opacity 0.22s cubic-bezier(0.2, 0.7, 0.2, 1),
       transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1),
@@ -398,11 +471,11 @@ html[lang="en"] h2 {
     gap: 2px;
   }
   .mobile-menu-links a {
-    @apply relative;
+    @apply relative flex items-center;
     min-height: 44px;
     padding: 10px 0 10px 14px;
-    @apply flex items-center;
     font-size: 16px;
+    color: var(--muted);
   }
   .mobile-menu-links a::before {
     content: "";
@@ -416,8 +489,8 @@ html[lang="en"] h2 {
     transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
   }
   .mobile-menu-links a[aria-current="page"] {
-    color: var(--accent);
-    font-weight: 550;
+    color: var(--text);
+    font-weight: 560;
   }
   .mobile-menu-links a[aria-current="page"]::before {
     transform: none;
@@ -454,7 +527,6 @@ html[lang="en"] h2 {
   }
 }
 
-/* 主题按钮只显示当前偏好的图标；未设置偏好时视为跟随系统。 */
 .theme-toggle .theme-icon {
   @apply hidden;
   grid-area: 1 / 1;
@@ -464,7 +536,6 @@ html[lang="en"] h2 {
 :root[data-theme-preference="dark"] .theme-icon[data-for="dark"] {
   @apply block;
 }
-/* 圆形揭示：新主题帧由脚本裁剪扩散，关闭默认的交叉淡化。 */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
@@ -472,13 +543,12 @@ html[lang="en"] h2 {
 }
 
 .footer {
-  @apply grid;
+  @apply grid items-start;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  @apply items-start;
   gap: 48px;
   padding-block: 56px calc(56px + env(safe-area-inset-bottom));
-  border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
-  font-size: 13px;
+  border-top: 1px solid var(--line);
+  font-size: 13.5px;
   color: var(--muted);
 }
 .footer-brand {
@@ -488,24 +558,22 @@ html[lang="en"] h2 {
 }
 .footer-brand .brand {
   color: var(--text);
-  font-size: 19px;
+  font-size: 18px;
 }
 .footer-brand .brand img {
   width: 28px;
   height: 28px;
 }
 .footer-group h3 {
-  font-size: 12px;
+  font-size: 12.5px;
   @apply font-semibold;
-  letter-spacing: 0.06em;
   color: var(--text);
   margin: 0 0 12px;
 }
 .footer-group ul {
-  @apply list-none;
+  @apply grid list-none;
   margin: 0;
   padding: 0;
-  @apply grid;
   gap: 4px;
 }
 .footer-group a {
@@ -514,11 +582,8 @@ html[lang="en"] h2 {
   color: var(--muted);
 }
 .footer-group a[aria-current="page"] {
-  color: var(--accent);
-  font-weight: 550;
-}
-.footer a:hover {
-  color: var(--accent);
+  color: var(--text);
+  font-weight: 560;
 }
 @media (max-width: 760px) {
   .footer {
@@ -539,10 +604,6 @@ html[lang="en"] h2 {
   }
 }
 
-/*
- * 悬停与按压细节。悬停只在有精确指针的设备上生效（避免触屏点按后残留悬停态），键盘聚焦复用同一表现；
- * 减少动态时基础样式统一关闭过渡与动画，只保留颜色等即时变化。
- */
 @keyframes arrow-drop {
   0%,
   100% {
@@ -566,13 +627,12 @@ html[lang="en"] h2 {
   }
 }
 
-/* 箭头与图标统一过渡。 */
 .button svg,
 .text-link svg,
 .mobile-menu svg,
 .icon-button svg {
   transition:
-    transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1),
     color 0.2s;
 }
 .text-link,
@@ -602,36 +662,32 @@ html[lang="en"] h2 {
   @apply absolute;
   inset: auto 0 -6px;
   height: 1px;
-  background: var(--accent);
+  background: var(--text);
   transform: scaleX(0);
   transform-origin: right center;
-  transition: transform 0.3s;
+  transition: transform 0.25s;
 }
 .faq-mark,
 .changelog-setup-mark {
   transition:
-    transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 0.28s cubic-bezier(0.2, 0.7, 0.2, 1),
     color 0.2s;
 }
 
-/* 按压：主按钮轻微下沉，给出点击确认。 */
 .button:active {
-  transform: translateY(0) scale(0.97);
-  filter: brightness(0.96);
+  transform: scale(0.98);
   transition-duration: 0.08s;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  /* 主按钮上浮并投出主题绿柔光。 */
   .button:hover {
-    filter: brightness(1.1);
+    opacity: 0.92;
     transform: translateY(-2px);
-    box-shadow: 0 12px 28px -12px color-mix(in srgb, var(--accent) 85%, transparent);
+    box-shadow: 0 10px 24px -10px var(--shadow);
   }
   .button:active {
-    transform: translateY(0) scale(0.97);
+    transform: scale(0.98);
   }
-  /* 下载：托盘不动，箭头循环下落提示下载；外链箭头朝右上探出。 */
   .button:hover .lucide-download path:not(:nth-child(2)) {
     animation: arrow-drop 0.9s ease-in-out infinite;
   }
@@ -647,14 +703,16 @@ html[lang="en"] h2 {
   .footer a:hover,
   .nav-links a:hover,
   .changelog-tag-link:hover,
-  .manifest-card summary:hover {
-    color: var(--accent);
+  .manifest-card summary:hover,
+  .mobile-menu-links a:hover,
+  .faq-trigger:hover,
+  .changelog-setup summary:hover {
+    color: var(--text);
   }
   .nav-links a:hover::after {
     transform: scaleX(1);
     transform-origin: left center;
   }
-  /* 导航图标按钮与语言切换：圆形底色反馈。 */
   .icon-button:hover,
   .language:hover {
     background: color-mix(in srgb, var(--text) 8%, transparent);
@@ -662,27 +720,17 @@ html[lang="en"] h2 {
   .theme-toggle:hover .theme-icon {
     transform: rotate(-15deg);
   }
-  .mobile-menu-links a:hover {
-    color: var(--accent);
-  }
-  /* 常见问题与启用步骤：文字变为主题绿，加号放大。 */
-  .faq-trigger:hover,
-  .changelog-setup summary:hover {
-    color: var(--accent);
-  }
   .faq-trigger:hover .faq-mark,
   .changelog-setup summary:hover .changelog-setup-mark {
-    transform: scale(1.15);
+    transform: scale(1.12);
   }
   .faq-trigger[aria-expanded="true"]:hover .faq-mark,
   .changelog-setup[open] summary:hover .changelog-setup-mark {
-    transform: rotate(45deg) scale(1.15);
+    transform: rotate(45deg) scale(1.12);
   }
-  /* 运行方式：悬停项的图标恢复原色。 */
   .backend-card:hover .backend-symbol {
     filter: none;
   }
-  /* 探索入口：滚轮点循环下滑。 */
   .explore:hover {
     color: var(--text);
   }
@@ -691,7 +739,6 @@ html[lang="en"] h2 {
   }
 }
 
-/* 键盘聚焦复用悬停表现中的位移提示。 */
 .button:focus-visible .lucide-arrow-up-right,
 .text-link:focus-visible .lucide-arrow-up-right {
   transform: translate(3px, -3px);

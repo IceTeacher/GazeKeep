@@ -1,6 +1,6 @@
 export type Locale = "zh" | "en";
 export type SettingId = "lead" | "sensitivity" | "max_hold" | "hide_indicator";
-export type KmpRoute = "home" | "backend" | "settings" | "whitelist" | "privacy";
+export type KmpRoute = "home" | "backend" | "settings" | "whitelist" | "privacy" | "diagnostics";
 export type DemoState =
   | "idle"
   | "sampling"
@@ -10,7 +10,8 @@ export type DemoState =
   | "backend_shizuku"
   | "backend_accessibility"
   | "scope_whitelist"
-  | "scope_blacklist";
+  | "scope_blacklist"
+  | "diagnostics_ready";
 export interface StoryStep {
   title: string;
   text: string;
@@ -30,7 +31,7 @@ export interface SiteContent {
   /** 主题切换按钮：label 为可访问名称前缀，其余为三种偏好的名称。 */
   theme: { label: string; system: string; light: string; dark: string };
   menu: string;
-  hero: { title: string[]; subtitle: string; pills: string[]; explore: string };
+  hero: { title: string[]; subtitle: string; facts: string[]; explore: string };
   story: { title: string; intro: string; steps: StoryStep[] };
   backends: {
     title: string;
@@ -48,14 +49,22 @@ export interface SiteContent {
     text: string;
     scopeLabel: string;
     modes: { id: "whitelist" | "blacklist"; label: string; summary: string }[];
+    notes: string[];
   };
-  /** 设置区：机外卡片与内屏演示同步显示当前取值。 */
+  /** 设置区：机外刻度与内屏演示同步显示当前取值，并呈现其余实机保护能力。 */
   settings: {
     title: string;
     text: string;
     items: { id: SettingId; label: string; detail: string }[];
+    extras: { label: string; detail: string }[];
     /** 取值文案；seconds 与 minutes 中的 {n} 替换为数值。 */
     values: { seconds: string; minutes: string; standard: string; loose: string; on: string; off: string };
+  };
+  /** 一键运行诊断区（v1.2.0）：联动 KMP DiagnosticsScreen 实况演示。 */
+  diagnostics: {
+    title: string;
+    text: string;
+    items: { label: string; detail: string }[];
   };
   privacy: { title: string; text: string; labels: string[]; permission: string };
   start: { title: string; steps: { title: string; text: string }[] };
@@ -77,7 +86,6 @@ export interface SiteContent {
     nav: string;
     title: string;
     description: string;
-    kicker: string;
     heading: string;
     intro: string;
     backHome: string;
@@ -138,11 +146,9 @@ export interface SiteContent {
   hint: { touch: string; mouse: string };
   /** 工作流标题处内屏自动浏览时手机下方的说明。 */
   tour: string;
-  /** 页面结构里的零散短文案：区块眉题、无障碍标签与语言切换。 */
+  /** 页面结构里的零散短文案：无障碍标签与语言切换。 */
   ui: {
     skip: string;
-    productNote: string;
-    kickers: { workflow: string; backends: string; whitelist: string; settings: string; privacy: string };
     tagline: string;
     switchLanguage: string;
     languageShort: string;

@@ -17,7 +17,7 @@ import { DEFAULT_SETTINGS, renderSettingCards, type DemoSettings } from "./setti
 import { initStoryScroll } from "../story/story-scroll";
 import { initCameraHalo } from "../device/camera-halo";
 import { initPhoneDisplay } from "../device/phone-display";
-import { initHeroBackdrop } from "../hero/hero-backdrop.ts";
+import { initGlobalBackdrop } from "../../../lib/site/global-backdrop.ts";
 import { initScrollReveal } from "../story/scroll-reveal.ts";
 import { initSiteChrome } from "../../../lib/site/site-chrome.ts";
 import { initThemeSwitch } from "../../../lib/site/theme-switch.ts";
@@ -82,7 +82,7 @@ export function initHome() {
     target.addEventListener(type, fn, options);
     disposers.push(() => target.removeEventListener(type, fn, options));
   }
-  const backdrop = initHeroBackdrop();
+  const backdrop = initGlobalBackdrop("hero");
   disposers.push(() => backdrop.dispose());
   const setAppearance = () => {
     backdrop.updateTheme();
@@ -451,7 +451,7 @@ export function initHome() {
     clearTimeout(renderTimeout);
     cancelPendingLoad();
   });
-  disposers.push(initStoryScroll(sync, phoneDisplay.update, (route) => renderGate.ready(route)));
+  disposers.push(initStoryScroll(sync, phoneDisplay.update, (route) => renderGate.ready(route), backdrop.setMood));
   listen(window, "pagehide", ((event: PageTransitionEvent) => {
     if (event.persisted) return;
     disposed = true;

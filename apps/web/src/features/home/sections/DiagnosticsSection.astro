@@ -1,0 +1,30 @@
+---
+import type { SiteContent } from "../../../i18n/content";
+interface Props {
+  content: SiteContent;
+}
+const { content: c } = Astro.props;
+---
+
+<section
+  id="diagnostics"
+  class="diagnostics-section shell feature-panel"
+  data-route="diagnostics"
+  data-status="diagnostics_ready"
+>
+  <div class="feature-copy">
+    <div class="section-heading">
+      <h2>{c.diagnostics.title}</h2>
+      <p>{c.diagnostics.text}</p>
+    </div>
+    <dl class="diagnostics-list">
+      {c.diagnostics.items.map((item) => (
+        <div class="diagnostics-row">
+          <dt>{item.label}</dt>
+          <dd>{item.detail}</dd>
+        </div>
+      ))}
+    </dl>
+  </div>
+  <div class="device-slot" aria-hidden="true"></div>
+</section>

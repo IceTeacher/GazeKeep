@@ -48,15 +48,6 @@ const ogLocale = { zh: "zh_CN", en: "en_US" } as const;
     <link rel="alternate" hreflang="zh" href={`/zh/${subPath}`} />
     <link rel="alternate" hreflang="en" href={`/en/${subPath}`} />
     <link rel="alternate" hreflang="x-default" href={`/zh/${subPath}`} />
-    {page === "home" && (
-      <link
-        rel="preload"
-        as="font"
-        type="font/otf"
-        crossorigin="anonymous"
-        href="/kmp-showcase/wasm/composeResources/gazekeep.shared.generated.resources/files/showcase_cjk.otf"
-      />
-    )}
     <script is:inline>
       // 首帧前按偏好确定明暗，避免闪烁；规则与 src/lib/site/theme.ts 一致：无记录或非法值时跟随系统。
       let preference = "system";
@@ -89,6 +80,12 @@ const ogLocale = { zh: "zh_CN", en: "en_US" } as const;
     <script is:inline async fetchpriority="low" src="/stats/recorder.js" data-website-id={site.umamiWebsiteId}></script>
   </head>
   <body>
+    <div
+      id="global-shader"
+      class="global-shader"
+      aria-hidden="true"
+      data-mood={page === "home" ? "hero" : "subpage"}
+    ></div>
     <slot />
   </body>
 </html>

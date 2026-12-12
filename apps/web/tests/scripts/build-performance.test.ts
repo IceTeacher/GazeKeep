@@ -1,29 +1,6 @@
 import { expect, test } from "vitest";
 import { readdir, readFile, stat } from "node:fs/promises";
-import { pruneShaderRegistry, injectModulePreload, selectFirstFramePreloads } from "../../scripts/build-performance.ts";
-
-const registry = `import { n as componentDefinition } from "./AngularBlur-x.js";
-import { n as componentDefinition$41 } from "./CursorTrail-x.js";
-var createShaderRegistry = () => {
-\tconst registry = {};
-\tconst shaderDefinitions = {
-\t\tAngularBlur: componentDefinition,
-\t\tCursorTrail: componentDefinition$41,
-\t\tZoomBlur: componentDefinition$200
-\t};
-\treturn registry;
-};`;
-
-test("首屏 shader 注册表只保留页面用到的组件", () => {
-  const pruned = pruneShaderRegistry(registry, ["CursorTrail"]);
-  expect(pruned).toMatch(/CursorTrail: componentDefinition\$41/);
-  expect(pruned).not.toMatch(/AngularBlur:|ZoomBlur:/);
-});
-
-test("shader 库结构变化或缺少组件时构建失败而非静默打包全量", () => {
-  expect(() => pruneShaderRegistry("const other = {};", ["CursorTrail"])).toThrow(/shaderDefinitions/);
-  expect(() => pruneShaderRegistry(registry, ["CursorTrail", "Prism"])).toThrow(/Prism/);
-});
+import { injectModulePreload, selectFirstFramePreloads } from "../../scripts/build-performance.ts";
 
 test("Three.js 分块以 modulepreload 提前请求，只注入一次且不影响无脚本页面", () => {
   const page = `<html><head><title>x</title></head><body><script type="module" src="/_astro/Website.js"></script></body></html>`;
@@ -66,15 +43,14 @@ test("页面内图标与 favicon 使用小尺寸资源", async () => {
   }
 });
 
-test("主页复用并预加载 KMP 子集字体，与预渲染样式 @font-face 同源同属性避免重复下载", async () => {
+test("主页通过 Font Loading API 触发同源 @font-face 加载，避免 Safari link[rel=preload] 重复下载与闲置告警", async () => {
   const layout = await readFile(new URL("../../src/layouts/BaseLayout.astro", import.meta.url), "utf8");
+  const home = await readFile(new URL("../../src/features/home/HomePage.astro", import.meta.url), "utf8");
   const css = await readFile(new URL("../../src/features/home/home.css", import.meta.url), "utf8");
   const expectedPath = "/kmp-showcase/wasm/composeResources/gazekeep.shared.generated.resources/files/showcase_cjk.otf";
-  expect(layout).toContain(`page === "home"`);
-  expect(layout).toContain(`rel="preload"`);
-  expect(layout).toContain(`as="font"`);
-  expect(layout).toContain(`crossorigin="anonymous"`);
-  expect(layout).toContain(expectedPath);
+  expect(layout).not.toContain(expectedPath);
+  expect(home).toContain(`GazeKeep Showcase Sans`);
+  expect(home).toContain(`document.fonts`);
   expect(css).toContain(expectedPath);
   expect(css).toContain(`font-display: swap`);
 });

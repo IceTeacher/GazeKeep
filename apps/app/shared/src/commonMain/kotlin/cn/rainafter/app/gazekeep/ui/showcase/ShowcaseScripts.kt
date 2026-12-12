@@ -16,6 +16,7 @@ internal object ShowcaseKeys {
   const val HOME = "home"
   const val SETTINGS = "settings"
   const val PRIVACY = "privacy"
+  const val DIAGNOSTICS = "diagnostics"
   const val NAV = "nav"
   const val LEAD = "lead"
   const val SENSITIVITY = "sensitivity"
@@ -84,6 +85,7 @@ internal object ShowcaseScripts {
     "privacy" -> privacy()
     "apps" -> apps(apps, random, startBlacklist = startBlacklist)
     "settings" -> settings()
+    "diagnostics" -> diagnostics()
     else -> null
   }
 
@@ -110,6 +112,14 @@ internal object ShowcaseScripts {
     Glide(ShowcaseKeys.PRIVACY, toEnd = true, millis = 3000),
     Wait(500),
     Glide(ShowcaseKeys.PRIVACY, toEnd = false, millis = 2000),
+    Wait(500),
+  )
+
+  /** 运行诊断：从顶部平滑滚动到底部浏览全部检查项与最近一次判断，再回到顶部。 */
+  fun diagnostics() = listOf(
+    Glide(ShowcaseKeys.DIAGNOSTICS, toEnd = true, millis = 4200),
+    Wait(500),
+    Glide(ShowcaseKeys.DIAGNOSTICS, toEnd = false, millis = 2400),
     Wait(500),
   )
 

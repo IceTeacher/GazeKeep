@@ -54,6 +54,31 @@ function touchMove(point: { clientX: number; clientY: number }) {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+test("Linux WebKit 的倾斜内屏使用仿射投影，触点与机身保持对齐", async () => {
+  Object.defineProperties(navigator, {
+    platform: { value: "Linux x86_64", configurable: true },
+    userAgent: { value: "Mozilla/5.0 AppleWebKit/605.1.15 Version/27.2 Safari/605.1.15", configurable: true },
+  });
+  try {
+    await mountReady();
+    await expect.poll(() => host().dataset.renderer, { timeout: SHOWCASE_TIMEOUT }).toBe("webgl");
+    await nextFrame();
+    const matrix = projection();
+    expect(Math.abs(matrix[1])).toBeGreaterThan(0.001);
+    expect(matrix[3]).toBeCloseTo(0, 9);
+    expect(matrix[7]).toBeCloseTo(0, 9);
+    const point = clientPoint(340, 716);
+    press("pointerdown", point);
+    press("pointerup", point);
+    const [, , x, y] = pointerCalls()[0] as [string, string, number, number];
+    expect(x).toBeCloseTo(340, 0);
+    expect(y).toBeCloseTo(716, 0);
+  } finally {
+    Reflect.deleteProperty(navigator, "platform");
+    Reflect.deleteProperty(navigator, "userAgent");
+  }
+});
+
 test("真实点击倾斜内屏时，按投影逆变换以应用坐标转发给画布", async () => {
   await mountReady();
   let expected: [number, number] | undefined;
