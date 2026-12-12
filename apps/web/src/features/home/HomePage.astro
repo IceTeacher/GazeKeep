@@ -58,6 +58,12 @@ const { content: c } = Astro.props;
       locale: c.locale,
     }).replace(/</g, "\\u003c")}
   />
+  <script is:inline>
+    // 直接通过 Font Loading API 触发同源 @font-face 加载，避免 Safari link[rel=preload] 重复下载与闲置告警。
+    try {
+      void document.fonts?.load?.('400 16px "GazeKeep Showcase Sans"');
+    } catch {}
+  </script>
   <script>
     import { initHome } from "./showcase/init-home";
     initHome();

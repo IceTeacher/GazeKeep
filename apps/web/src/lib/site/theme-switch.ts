@@ -50,25 +50,33 @@ export function initThemeSwitch(options: { onChange: () => void; frame?: HTMLIFr
 
   const onClick = (event: MouseEvent) => {
     const next = nextPreference(preference);
-    const from = current();
-    // 偏好立即生效，连续点击按最新偏好循环；明暗与内屏换肤随过渡应用。
+    // 偏好立即生效，连续点击按最新偏好循环；明暗与内屏换肤随串行过渡应用。
     preference = next;
     root.dataset.themePreference = next;
     writePreference(storage(), next);
     void runCircularReveal({
       origin: clickOrigin(button, event),
-      animate: shouldReveal({
-        from,
-        to: resolveTheme(next, system.matches),
-        reducedMotion: reduce.matches,
-        supported: typeof document.startViewTransition === "function",
-      }),
+      animate: () =>
+        shouldReveal({
+          from: current(),
+          to: resolveTheme(next, system.matches),
+          reducedMotion: reduce.matches,
+          supported: typeof document.startViewTransition === "function",
+        }),
       apply: () => apply(next),
       frame: options.frame,
     });
   };
   const onSystem = () => {
-    if (preference === "system") apply("system");
+    if (preference === "system") {
+      void runCircularReveal({
+        origin: { x: 0, y: 0 },
+        animate: false,
+        apply: () => {
+          if (preference === "system") apply("system");
+        },
+      });
+    }
   };
   apply(preference);
   button.addEventListener("click", onClick);

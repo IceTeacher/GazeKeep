@@ -161,3 +161,50 @@ test("切换中英文保留滚动位置与展示内屏，并以圆形视图过�
     document.startViewTransition = original;
   }
 });
+
+test("连续快速点击主题切换与语言切换时串行排队，不重叠触发视图过渡", async () => {
+  await page.viewport(1440, 900);
+  await commands.emulateMedia({ colorScheme: "light" });
+  site = await mountWebsite("zh", { theme: "system" });
+  await expect
+    .poll(() => site!.showcase.calls.some(([name]) => name === "setLocaleAndTheme"), { timeout: SHOWCASE_TIMEOUT })
+    .toBe(true);
+
+  const original = document.startViewTransition.bind(document);
+  let active = 0;
+  let maxActive = 0;
+  let total = 0;
+  document.startViewTransition = ((update: ViewTransitionUpdateCallback) => {
+    active += 1;
+    total += 1;
+    maxActive = Math.max(maxActive, active);
+    const transition = original(update);
+    void transition.finished.finally(() => {
+      active -= 1;
+    });
+    return transition;
+  }) as typeof document.startViewTransition;
+
+  try {
+    const themeBtn = document.querySelector<HTMLButtonElement>("#theme-toggle")!;
+    const langLink = document.querySelector<HTMLAnchorElement>('a[data-locale-switch][lang="en"]')!;
+    // 快速连点：system(light) -> light（无明暗变化）-> dark（触发过渡）-> system(light)（排队过渡）-> 切英文（排队过渡）
+    themeBtn.click();
+    await new Promise((r) => setTimeout(r, 80));
+    themeBtn.click();
+    await new Promise((r) => setTimeout(r, 80));
+    themeBtn.click();
+    await new Promise((r) => setTimeout(r, 80));
+    langLink.click();
+
+    await expect.poll(() => document.documentElement.lang, { timeout: 8_000 }).toBe("en");
+    await expect.poll(() => document.documentElement.dataset.themePreference, { timeout: 5_000 }).toBe("system");
+    await expect.poll(() => document.documentElement.dataset.theme, { timeout: 5_000 }).toBe("light");
+    await expect.poll(() => document.documentElement.dataset.themeTransition, { timeout: 5_000 }).toBeUndefined();
+    await expect.poll(() => document.documentElement.dataset.localeTransition, { timeout: 5_000 }).toBeUndefined();
+    expect(total).toBe(3);
+    expect(maxActive).toBe(1);
+  } finally {
+    document.startViewTransition = original;
+  }
+});

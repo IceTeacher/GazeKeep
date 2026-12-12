@@ -43,15 +43,14 @@ test("页面内图标与 favicon 使用小尺寸资源", async () => {
   }
 });
 
-test("主页复用并预加载 KMP 子集字体，与预渲染样式 @font-face 同源同属性避免重复下载", async () => {
+test("主页通过 Font Loading API 触发同源 @font-face 加载，避免 Safari link[rel=preload] 重复下载与闲置告警", async () => {
   const layout = await readFile(new URL("../../src/layouts/BaseLayout.astro", import.meta.url), "utf8");
+  const home = await readFile(new URL("../../src/features/home/HomePage.astro", import.meta.url), "utf8");
   const css = await readFile(new URL("../../src/features/home/home.css", import.meta.url), "utf8");
   const expectedPath = "/kmp-showcase/wasm/composeResources/gazekeep.shared.generated.resources/files/showcase_cjk.otf";
-  expect(layout).toContain(`page === "home"`);
-  expect(layout).toContain(`rel="preload"`);
-  expect(layout).toContain(`as="font"`);
-  expect(layout).toContain(`crossorigin="anonymous"`);
-  expect(layout).toContain(expectedPath);
+  expect(layout).not.toContain(expectedPath);
+  expect(home).toContain(`GazeKeep Showcase Sans`);
+  expect(home).toContain(`document.fonts`);
   expect(css).toContain(expectedPath);
   expect(css).toContain(`font-display: swap`);
 });
