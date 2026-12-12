@@ -143,6 +143,8 @@ test("切换中英文保留滚动位置与展示内屏，并以圆形视图过�
     expect(transitions).toBe(1);
     expect(document.querySelector("#kmp-frame")).toBe(frameBefore);
     expect(location.pathname).toBe("/en/");
+    expect(document.querySelector(".fact-item span")!.textContent).toBe("On-device inference");
+    expect(document.querySelectorAll(".fact-item svg")).toHaveLength(3);
     expect(scrollY).toBeGreaterThan(200);
     expect(Math.abs(scrollY - scrollBefore)).toBeLessThan(120);
     expect(document.querySelector(".scope-card[data-scope='blacklist'] strong")!.textContent).toBe("Blacklist");

@@ -1,0 +1,60 @@
+---
+// 首屏把瞳孔的位置留给真机，隐私区呈现完整的虹膜。
+interface Props {
+  variant: "hero" | "privacy";
+}
+const { variant } = Astro.props;
+const hero = variant === "hero";
+const ink = `gaze-ink-${variant}`;
+const count = hero ? 46 : 24;
+const contours = Array.from({ length: count }, (_, i) => i / (count - 1));
+---
+
+<svg
+  class={`gaze-lines gaze-${variant}`}
+  viewBox={hero ? "-500 -320 1000 640" : "-500 -260 1000 520"}
+  fill="none"
+  aria-hidden="true"
+  focusable="false"
+>
+  <defs>
+    <linearGradient id={ink} x1="0" y1="0" x2="1" y2="0.25">
+      <stop stop-color="currentColor" stop-opacity="0.07" />
+      <stop offset="0.18" stop-color="currentColor" stop-opacity="0.75" />
+      <stop offset="0.44" stop-color="currentColor" stop-opacity="0.08" />
+      <stop offset="0.65" stop-color="currentColor" stop-opacity="0.15" />
+      <stop offset="0.91" stop-color="currentColor" stop-opacity="0.76" />
+      <stop offset="1" stop-color="currentColor" stop-opacity="0.08" />
+    </linearGradient>
+  </defs>
+  <g id={hero ? "gaze-orbit" : "gaze-lids"} stroke={`url(#${ink})`} stroke-width={hero ? 0.85 : 1.5}>
+    {contours.map((t) => {
+      if (hero) {
+        return (
+          <ellipse
+            rx={Math.round(365 + 95 * t)}
+            ry={Math.round(138 + 120 * t)}
+            transform={`rotate(${(-18 + 36 * t).toFixed(1)})`}
+          />
+        );
+      }
+      const x = Math.round(390 + 98 * t);
+      const h = Math.round(180 + 152 * t);
+      const y = Math.round((t - 0.5) * 50);
+      const bend = Math.round(190 - 120 * t);
+      return (
+        <path d={`M-${x} ${y} C-${bend} ${-h} ${bend} ${-h} ${x} ${-y} C${bend} ${h} -${bend} ${h} -${x} ${y}Z`} />
+      );
+    })}
+  </g>
+  {!hero && (
+    <g class="iris" stroke="currentColor" stroke-width="1.2">
+      <circle r="133" opacity=".5" />
+      <circle r="111" opacity=".26" stroke-width="36" stroke-dasharray="1 3" />
+      {Array.from({ length: 64 }, (_, i) => (
+        <ellipse cx="0" cy="-86" rx="25" ry="43" transform={`rotate(${i * 5.625})`} opacity=".55" />
+      ))}
+      <circle r="42" />
+    </g>
+  )}
+</svg>

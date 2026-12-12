@@ -2,145 +2,210 @@
 
 /* 首屏：通透展示底层全局 GemSmoke 光场，左栏叠加极柔和中性读字遮罩，保障标题与副文案在亮烟流过时依然高对比。 */
 .hero {
-  height: 100svh;
-  min-height: 720px;
   @apply relative overflow-hidden;
 }
 .hero::before {
   content: "";
   @apply pointer-events-none absolute inset-0;
   z-index: 1;
-  background: radial-gradient(
-    ellipse 58% 72% at 24% 48%,
-    color-mix(in srgb, var(--bg) 72%, transparent),
-    transparent 74%
-  );
+  background:
+    linear-gradient(var(--bg), transparent 150px),
+    radial-gradient(ellipse 58% 72% at 24% 48%, color-mix(in srgb, var(--bg) 72%, transparent), transparent 74%);
 }
-h1 span {
+.hero-copy {
+  @apply flex flex-col justify-center;
+  padding-block: 104px 32px;
+  text-align: center;
+}
+.hero h1 {
+  font-size: clamp(58px, 6.9vw, 100px);
+  letter-spacing: -0.055em;
+  line-height: 1.09;
+}
+html[lang="en"] .hero h1 {
+  font-size: clamp(46px, 5.65vw, 82px);
+}
+.hero h1 span {
   @apply block;
+}
+@media (forced-colors: none) {
+  .hero h1 span:last-child {
+    background: linear-gradient(170deg, var(--text) 18%, var(--muted) 90%);
+    background-clip: text;
+    color: transparent;
+    width: fit-content;
+    margin-inline: auto;
+  }
 }
 .hero-description {
   @apply whitespace-pre-line;
-  max-width: 470px;
+  max-width: 540px;
+  margin-inline: auto;
   font-size: 16px;
-  margin-top: 26px;
+  margin-top: 30px;
   line-height: 1.78;
-  color: color-mix(in srgb, var(--text) 78%, transparent);
+  color: color-mix(in srgb, var(--text) 80%, transparent);
 }
 .hero-facts {
   @apply flex list-none flex-wrap;
-  gap: 8px 22px;
-  margin: 40px 0 0;
+  justify-content: center;
+  gap: 12px 26px;
+  margin: clamp(36px, 6svh, 64px) 0 0;
   padding: 0;
   font-size: 13px;
-  color: color-mix(in srgb, var(--text) 68%, transparent);
+  color: color-mix(in srgb, var(--text) 74%, transparent);
   font-variant-numeric: tabular-nums;
 }
-.hero-facts .fact-item {
-  @apply relative;
+.hero-actions {
+  justify-content: center;
 }
-.hero-facts .fact-item + .fact-item::before {
-  content: "";
-  position: absolute;
-  left: -12px;
-  top: 50%;
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--text) 32%, transparent);
-  transform: translateY(-50%);
+.fact-item {
+  @apply flex items-center gap-[8px];
 }
 .explore {
   @apply flex items-center;
-  gap: 12px;
+  margin: 24px auto 0;
+  gap: 14px;
   font-size: 12.5px;
   color: var(--muted);
-  margin-top: 72px;
-  max-width: 260px;
+  min-height: 44px;
 }
 .scroll-mark {
-  width: 14px;
-  height: 22px;
-  border: 1px solid color-mix(in srgb, var(--text) 36%, transparent);
-  border-radius: 10px;
+  width: 1px;
+  height: 32px;
+  background: var(--line);
   @apply relative;
 }
 .scroll-mark::before {
   content: "";
   @apply absolute;
-  width: 2px;
-  height: 5px;
-  left: 5px;
-  top: 4px;
-  background: var(--text);
+  inset: 0 0 8px;
+  background: linear-gradient(transparent, var(--text));
+}
+.gaze-lines {
+  @apply pointer-events-none block;
+}
+.hero-device-slot {
+  @apply pointer-events-none relative;
+  height: calc(var(--mobile-phone-h, 360px) + 80px);
+  margin-top: 30px;
+  z-index: -1;
+}
+.gaze-hero {
+  @apply absolute;
+  width: min(165vw, var(--mobile-phone-h, 360px) * 1.6);
+  max-width: none;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%) rotate(-16deg);
+  opacity: 0.7;
+}
+@media (min-width: 761px) {
+  :root:not([data-compact="true"]) .hero {
+    min-height: max(680px, 100svh);
+    display: flex;
+  }
+  :root:not([data-compact="true"]) .hero-copy {
+    padding-block: 100px;
+    text-align: left;
+    & h1 span:last-child,
+    & .hero-description {
+      margin-inline: 0;
+    }
+    & .hero-description {
+      max-width: min(49%, 500px);
+    }
+    & .hero-actions,
+    & .hero-facts {
+      justify-content: start;
+      max-width: 51%;
+    }
+    & .explore {
+      position: absolute;
+      bottom: clamp(20px, 4svh, 60px);
+      margin: 0;
+    }
+    & .hero-device-slot {
+      position: absolute;
+      inset: 0 -50% 0 0;
+      margin: 0;
+      height: auto;
+      mask-image: linear-gradient(90deg, transparent 33%, black 40%);
+    }
+    & .gaze-hero {
+      left: calc(100% / 3 + min(26vw, 312px));
+      top: 50%;
+      width: min(70vw, 1020px);
+    }
+  }
 }
 @media (max-width: 1050px) {
-  .hero h1 {
-    font-size: 56px;
+  .hero-facts {
+    gap: 12px;
+    font-size: 12px;
   }
-  .hero-description {
-    max-width: 44%;
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+  .hero-facts {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    text-align: center;
+    text-wrap: balance;
+  }
+  .fact-item {
+    flex-direction: column;
   }
 }
 @media (max-width: 760px) {
-  .hero {
-    height: auto;
-    min-height: 0;
-    padding-bottom: 0;
-  }
   .hero::before {
-    background: radial-gradient(
-      ellipse 92% 48% at 50% 24%,
-      color-mix(in srgb, var(--bg) 78%, transparent),
-      transparent 78%
-    );
+    background:
+      linear-gradient(var(--bg), transparent 120px),
+      radial-gradient(ellipse 92% 48% at 50% 24%, color-mix(in srgb, var(--bg) 78%, transparent), transparent 78%);
   }
   .hero h1 {
-    font-size: clamp(38px, 9.6vw, 56px);
+    font-size: clamp(44px, 13.5vw, 68px);
+  }
+  html[lang="en"] .hero h1 {
+    font-size: clamp(36px, 10.8vw, 60px);
   }
   .hero-description {
-    max-width: 420px;
-    margin: 22px auto 0;
+    margin-top: 20px;
     font-size: 14px;
     white-space: normal;
+    text-wrap: balance;
   }
-  .hero-actions,
+  .hero-actions {
+    gap: 20px;
+  }
   .hero-facts {
-    @apply justify-center;
-    gap: 12px 18px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    text-wrap: balance;
+    max-width: 440px;
+    width: 100%;
+    margin-inline: auto;
+    margin-top: 24px;
   }
-  .hero-facts {
-    margin-top: 28px;
-    font-size: 12.5px;
-  }
-  .explore {
-    margin: 28px auto 0;
-    @apply justify-center;
+  .fact-item {
+    flex-direction: column;
+    line-height: 1.5;
   }
 }
-:root[data-compact="true"] .hero {
-  min-height: 0;
-  height: auto;
-  padding-bottom: 60px;
+
+@media (max-width: 359px) {
+  .hero-actions {
+    gap: 12px;
+  }
+  .hero-actions .button {
+    padding-inline: 16px;
+  }
 }
-:root[data-compact="true"] .hero-description {
-  max-width: 540px;
-}
-:root[data-compact="true"] .hero-copy {
-  padding-top: 120px;
-  @apply text-center;
-}
-:root[data-compact="true"] .hero-actions,
-:root[data-compact="true"] .hero-facts {
-  @apply justify-center;
-}
-:root[data-compact="true"] .explore {
-  margin: 28px auto 0;
-  @apply justify-center;
-}
-:root[data-compact="true"] .hero-device-slot {
-  @apply block;
-  height: calc(var(--mobile-phone-h) + 64px);
+@media (forced-colors: active) {
+  .gaze-lines,
+  .closing-orbit {
+    display: none;
+  }
 }
 
 /* 手机舞台：桌面由合成器 sticky 跟随，脚本不改写纵向坐标；范围覆盖首屏至运行诊断结束。 */
@@ -717,6 +782,16 @@ h1 span {
   @apply flex flex-col justify-center;
   width: 46%;
 }
+.story-heading h2,
+.closing h2 {
+  font-size: clamp(38px, 4.8vw, 72px);
+  line-height: 1.14;
+  letter-spacing: -0.045em;
+}
+.story-signal {
+  width: 112px;
+  margin: 0 0 28px -16px;
+}
 .story-heading p {
   max-width: 420px;
 }
@@ -764,6 +839,14 @@ h1 span {
     min-height: 0;
     padding: 0;
     margin: 0 !important;
+  }
+  .story-heading h2,
+  .closing h2 {
+    font-size: clamp(32px, 9vw, 48px);
+  }
+  .story-signal {
+    width: 72px;
+    margin: 0 0 14px -10px;
   }
   .story-step h3 {
     font-size: 26px;
@@ -827,7 +910,31 @@ h1 span {
   @apply w-full;
 }
 
-/* ① 运行后端：架构分层列表，以左侧极简指示条与不透明度层级区分选中态。 */
+/* 机身两侧的刻度仅在功能展示期间出现，沿用手机位移与尺寸。 */
+@media (min-width: 761px) and (forced-colors: none) {
+  .device-rig::before {
+    content: "";
+    position: absolute;
+    width: min(45vw, var(--phone-h));
+    aspect-ratio: 1;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: repeating-conic-gradient(currentColor 0deg 0.2deg, transparent 0.2deg 2deg);
+    mask-image:
+      radial-gradient(closest-side, transparent 94%, black 95%),
+      linear-gradient(transparent 8%, black 50%, transparent 92%);
+    mask-composite: intersect;
+    opacity: 0;
+    transition: opacity 0.55s;
+  }
+  :root:has(#global-shader[data-mood="workbench"]) .device-rig::before {
+    opacity: 0.36;
+  }
+}
+
+/* ① 运行后端：以左侧指示条与标题明度区分选中态。 */
 .backend-card {
   @apply relative grid w-full items-start text-left;
   grid-template-columns: 40px 1fr auto;
@@ -838,8 +945,6 @@ h1 span {
   border-top: 1px solid var(--line);
   border-radius: 0;
   background: none;
-  opacity: 0.56;
-  transition: opacity 0.25s;
 }
 .backend-card:last-child {
   border-bottom: 1px solid var(--line);
@@ -855,12 +960,8 @@ h1 span {
   transform: scaleY(0);
   transition: transform 0.28s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-.backend-card:hover,
-.backend-card:focus-visible {
-  opacity: 0.86;
-}
-.backend-card[aria-pressed="true"] {
-  @apply opacity-100;
+.backend-card:not([aria-pressed="true"], :hover, :focus-visible) h3 {
+  color: var(--muted);
 }
 .backend-card[aria-pressed="true"]::before {
   transform: none;
@@ -899,6 +1000,7 @@ h1 span {
   font-size: 12px;
 }
 .backend-card h3 {
+  transition: color 0.25s;
   grid-column: 2;
   grid-row: 1;
   margin: 0;
@@ -943,17 +1045,14 @@ h1 span {
   border: 0;
   border-radius: 14px;
   background: var(--surface-1);
-  opacity: 0.68;
-  transition:
-    opacity 0.25s,
-    background-color 0.25s;
+  transition: background-color 0.25s;
 }
 .scope-card:hover,
 .scope-card:focus-visible {
-  opacity: 0.92;
+  background: color-mix(in srgb, var(--surface-1), var(--surface-2));
 }
 .scope-card[aria-pressed="true"] {
-  @apply opacity-100;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent);
   background: var(--surface-2);
 }
 .scope-icon {
@@ -1092,6 +1191,15 @@ h1 span {
 .privacy-section {
   background: color-mix(in srgb, var(--bg) 92%, transparent);
 }
+.privacy-intro {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 5%;
+}
+.gaze-privacy {
+  width: 100%;
+}
 .privacy-heading {
   max-width: 680px;
 }
@@ -1167,8 +1275,16 @@ h1 span {
   margin-top: 14px;
 }
 @media (max-width: 760px) {
+  .privacy-intro {
+    grid-template-columns: 1fr;
+    gap: 36px;
+  }
+  .gaze-privacy {
+    max-width: 400px;
+    margin-inline: auto;
+  }
   .privacy-heading h2 {
-    font-size: 36px;
+    font-size: clamp(30px, 9.2vw, 36px);
   }
   .privacy-lines {
     margin-top: 44px;
@@ -1285,6 +1401,28 @@ h1 span {
   }
 }
 
+/* 尾屏复用首屏线稿，中心留给下载入口。 */
+.closing-art {
+  @apply pointer-events-none absolute inset-0;
+  mask-image: linear-gradient(transparent, black 22% 78%, transparent);
+}
+.closing-orbit {
+  @apply absolute;
+  top: 50%;
+  left: 50%;
+  width: min(110vw, 1620px);
+  max-width: none;
+  transform: translate(-50%, -50%) rotate(9deg);
+  opacity: 0.6;
+  mask-image: radial-gradient(ellipse, transparent 33%, black 66%, transparent 88%);
+}
+@media (max-width: 760px) {
+  .closing-orbit {
+    width: 880px;
+    opacity: 0.4;
+  }
+}
+
 /* 桌面端原生 Scroll Snap 停靠 */
 @media (min-width: 761px) {
   :root[data-page="home"]:not([data-compact="true"]) {
@@ -1335,6 +1473,17 @@ h1 span {
 }
 
 /* 入场与微交互动效（仅 transform / opacity，减少动态由基础样式关闭）。 */
+@keyframes focus-in {
+  from {
+    opacity: 0;
+    scale: 0.82;
+  }
+}
+:root[data-intro="on"] .gaze-hero,
+:root[data-motion="on"] .privacy-intro.is-revealed .iris {
+  transform-origin: center;
+  animation: focus-in 1.5s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
 @keyframes reveal-up {
   from {
     opacity: 0;
@@ -1358,12 +1507,9 @@ h1 span {
   }
 }
 
-:root[data-intro="on"] .hero-copy > *,
+:root[data-intro="on"] .hero-copy > :where(.hero-description, .hero-actions, .hero-facts),
 :root[data-intro="on"] .hero-copy h1 span {
   animation: reveal-up 0.85s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
-}
-:root[data-intro="on"] .hero-copy > h1 {
-  animation: none;
 }
 :root[data-intro="on"] .hero-copy h1 span:nth-child(1) {
   animation-delay: 0.12s;

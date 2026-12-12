@@ -2,15 +2,20 @@
 import type { SiteContent } from "../../../i18n/content";
 import { site } from "../../../config/site";
 import ArrowUpRight from "@lucide/astro/icons/arrow-up-right";
+import GazeLines from "./GazeLines.astro";
+import Cpu from "@lucide/astro/icons/cpu";
+import CloudOff from "@lucide/astro/icons/cloud-off";
+import Timer from "@lucide/astro/icons/timer";
 import Download from "@lucide/astro/icons/download";
 interface Props {
   content: SiteContent;
 }
 const { content: c } = Astro.props;
+const factIcons = [Cpu, CloudOff, Timer];
 ---
 
 <section id="hero" class="hero" data-route="home" data-status="idle">
-  <div class="hero-copy shell relative [z-index:2] pt-[clamp(160px,22svh,256px)] mobile:pt-[112px] mobile:text-center">
+  <div class="hero-copy shell relative [z-index:2]">
     <h1>
       {c.hero.title.map((line) => (
         <span>{line}</span>
@@ -27,18 +32,23 @@ const { content: c } = Astro.props;
         <ArrowUpRight size={15} stroke-width={1.7} />
       </a>
     </div>
+    <div class="hero-device-slot" aria-hidden="true">
+      <GazeLines variant="hero" />
+    </div>
     <ul class="hero-facts" aria-label={c.title}>
-      {c.hero.facts.map((fact) => (
-        <li class="fact-item">{fact}</li>
-      ))}
+      {c.hero.facts.map((fact, i) => {
+        const Icon = factIcons[i]!;
+        return (
+          <li class="fact-item">
+            <Icon size={16} stroke-width={1.5} aria-hidden="true" />
+            <span>{fact}</span>
+          </li>
+        );
+      })}
     </ul>
     <a class="explore" href="#workflow">
       <span class="scroll-mark"></span>
       <span class="explore-label">{c.hero.explore}</span>
     </a>
   </div>
-  <div
-    class="hero-device-slot hidden mobile:mt-[36px] mobile:block mobile:h-[calc(var(--mobile-phone-h)_+_80px)]"
-    aria-hidden="true"
-  ></div>
 </section>

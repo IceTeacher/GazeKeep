@@ -21,7 +21,7 @@ function applyHomeLocale(c: SiteContent, privacyLines: readonly string[]) {
     setText(hero, "[data-dl-link] span", c.download);
     setText(hero, "[data-source-link] span", c.source);
     setAttr(hero, ".hero-facts", "aria-label", c.title);
-    hero.querySelectorAll(".hero-facts .fact-item").forEach((el, i) => {
+    hero.querySelectorAll(".hero-facts .fact-item span").forEach((el, i) => {
       if (c.hero.facts[i] !== undefined) el.textContent = c.hero.facts[i];
     });
     setText(hero, ".explore-label", c.hero.explore);

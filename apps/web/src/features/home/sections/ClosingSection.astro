@@ -8,8 +8,20 @@ interface Props {
 const { content: c } = Astro.props;
 ---
 
-<section class="closing shell relative overflow-hidden pt-[168px] pb-[180px] text-center mobile:pt-[108px] mobile:pb-[112px]">
-  <img class="mx-auto mb-[28px] rounded-[18px]" src="/app-icon-192.webp" width="60" height="60" alt="" data-reveal />
+<section class="closing relative overflow-hidden px-[20px] pt-[168px] pb-[180px] text-center mobile:pt-[108px] mobile:pb-[112px]">
+  <div class="closing-art" aria-hidden="true">
+    <svg class="closing-orbit" viewBox="-500 -320 1000 640" fill="none" aria-hidden="true">
+      <use href="#gaze-orbit" />
+    </svg>
+  </div>
+  <img
+    class="relative mx-auto mb-[28px] rounded-[18px]"
+    src="/app-icon-192.webp"
+    width="60"
+    height="60"
+    alt=""
+    data-reveal
+  />
   <h2 class="relative" data-reveal style="--reveal-order: 1">
     {c.footer.title}
   </h2>

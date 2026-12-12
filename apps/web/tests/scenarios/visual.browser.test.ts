@@ -39,6 +39,14 @@ test("桌面运行方式卡片（英文）", async () => {
 
 test("移动端首屏文案", async () => {
   await settle("zh", 390, 844);
+  const slot = document.querySelector(".hero-device-slot")!.getBoundingClientRect();
+  expect(slot.top).toBeGreaterThan(document.querySelector(".hero-actions")!.getBoundingClientRect().bottom);
+  expect(slot.top).toBeLessThan(innerHeight / 2);
+  expect(document.querySelector(".hero-facts")!.getBoundingClientRect().top).toBeGreaterThan(slot.bottom);
+  // 保持手机宽度，扩展截图高度以同时覆盖手机下方的参数与滚动入口。
+  await page.viewport(390, 1240);
+  await nextFrame();
+  await nextFrame();
   await expect(page.elementLocator(document.querySelector(".hero-copy")!)).toMatchScreenshot("mobile-hero-zh");
 });
 
@@ -50,6 +58,12 @@ async function reveal(selector: string) {
   await nextFrame();
   return target;
 }
+
+test("桌面隐私标题与虹膜线稿（英文）", async () => {
+  await settle("en", 1440, 900);
+  const intro = await reveal(".privacy-intro");
+  await expect(page.elementLocator(intro)).toMatchScreenshot("desktop-privacy-intro-en");
+});
 
 test("桌面隐私三项（深色）", async () => {
   await settle("zh", 1440, 900);

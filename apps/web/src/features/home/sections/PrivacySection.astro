@@ -1,6 +1,7 @@
 ---
 import type { SiteContent } from "../../../i18n/content";
 import { site } from "../../../config/site";
+import GazeLines from "./GazeLines.astro";
 import privacy from "../../../i18n/privacy.generated.json";
 import ArrowUpRight from "@lucide/astro/icons/arrow-up-right";
 interface Props {
@@ -14,9 +15,12 @@ const { content: c } = Astro.props;
   class="privacy-section relative overflow-clip [padding:160px_0_132px] mobile:[padding:96px_0_72px]"
 >
   <div class="shell privacy-panel">
-    <div class="section-heading privacy-heading" data-reveal>
-      <h2>{c.privacy.title}</h2>
-      <p>{c.privacy.text}</p>
+    <div class="privacy-intro" data-reveal>
+      <div class="section-heading privacy-heading">
+        <h2>{c.privacy.title}</h2>
+        <p>{c.privacy.text}</p>
+      </div>
+      <GazeLines variant="privacy" />
     </div>
     <div class="privacy-lines" data-reveal>
       {privacy[c.locale].map((line, i) => (
