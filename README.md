@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/assets/app-icon.png" width="120" height="120" alt="GazeKeep" />
+  <img src="docs/assets/app-icon-animated.webp" width="120" height="120" alt="GazeKeep" />
 
 # GazeKeep 注视保亮
 
