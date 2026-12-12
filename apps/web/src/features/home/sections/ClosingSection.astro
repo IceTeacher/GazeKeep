@@ -9,7 +9,19 @@ const { content: c } = Astro.props;
 ---
 
 <section class="closing px-[20px] pt-[168px] pb-[180px] text-center mobile:pt-[108px] mobile:pb-[112px]">
-  <img class="mx-auto mb-[28px] rounded-[18px]" src="/app-icon-192.webp" width="60" height="60" alt="" data-reveal />
+  <picture>
+    <source srcset="/app-icon-192.webp" media="(prefers-reduced-motion: reduce)" />
+    <img
+      class="mx-auto mb-[28px] rounded-[18px]"
+      src="/app-icon-animated.webp"
+      width="160"
+      height="160"
+      alt=""
+      loading="lazy"
+      decoding="async"
+      data-reveal
+    />
+  </picture>
   <h2 data-reveal style="--reveal-order: 1">
     {c.footer.title}
   </h2>
