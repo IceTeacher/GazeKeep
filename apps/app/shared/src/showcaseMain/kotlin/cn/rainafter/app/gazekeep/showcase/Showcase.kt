@@ -138,6 +138,7 @@ private object DemoController : GazeKeepController {
       loaded = true,
       config = GazeConfig(
         enabled = true,
+        appFilterMode = AppFilterMode.Whitelist,
         whitelistPackages = setOf("cn.rainafter.app.gazekeep", "org.lsposed.manager"),
         blacklistPackages = setOf("com.android.stk"),
       ),

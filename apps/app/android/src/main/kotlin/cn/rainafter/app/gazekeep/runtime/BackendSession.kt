@@ -161,10 +161,18 @@ class BackendSession(
     registerScreenReceiver()
     scope.launch {
       engine?.snapshot?.collectLatest { snapshot ->
+        val activeDeadline = when (val engineState = snapshot.state) {
+          is EngineState.Armed -> engineState.deadline.screenOffAtUptime
+          is EngineState.Gating -> engineState.deadline.screenOffAtUptime
+          is EngineState.Capturing -> engineState.deadline.screenOffAtUptime
+          is EngineState.Extending -> engineState.deadline.screenOffAtUptime
+          else -> null
+        }
         RuntimeStatusStore.updateRunning(
           running = true,
           backend = snapshot.backend,
           startedAtUptime = sessionStartedUptime,
+          activeDeadlineScreenOffAtUptime = activeDeadline,
         )
         if (config.debugLogEnabled) {
           val stateName = logName(snapshot.state)
@@ -506,7 +514,12 @@ class BackendSession(
         awaitDisabled()
         quiesceEffects()
         // 被切走的后端之后收不到熄屏释放，须在旧轮完全静止后立即恢复。
-        runCatching { previous.forceRelease() }
+        try {
+          previous.forceRelease()
+        } catch (error: kotlinx.coroutines.CancellationException) {
+          throw error
+        } catch (_: Exception) {
+        }
       }
       assignBackend(target)
       submitEvent(EngineEvent.BackendSelected(target?.id))

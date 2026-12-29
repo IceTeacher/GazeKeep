@@ -63,4 +63,6 @@ data class DecisionRecord(
   val powerConnection: PowerConnectionState? = null,
   val powerSaveMode: Boolean? = null,
   val inMaxHoldLimit: Boolean = false,
+  val recordId: Long = 0L,
+  val deadlineScreenOffAtUptime: Long? = null,
 )

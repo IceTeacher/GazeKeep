@@ -839,6 +839,7 @@ class EngineReducerTest {
     assertEquals(true, extendRecord.isCharging)
     assertEquals(PowerConnectionState.Connected, extendRecord.powerConnection)
     assertEquals(false, extendRecord.powerSaveMode)
+    assertEquals(deadline.screenOffAtUptime, extendRecord.deadlineScreenOffAtUptime)
 
     // Reaching max hold marks inMaxHoldLimit = true and yields without Extend.
     val hitMaxHold = EngineReducer.reduce(

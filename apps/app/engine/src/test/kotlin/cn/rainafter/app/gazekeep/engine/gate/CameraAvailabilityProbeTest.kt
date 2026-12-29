@@ -81,4 +81,16 @@ class CameraAvailabilityProbeTest {
     }
     assertEquals(CameraAvailabilityStatus.Unknown, CameraAvailabilityProbe(throwingAll).probe(timeoutMs = 30L))
   }
+
+  @Test
+  fun resolveFrontCameraIdsIgnoresSingleAuxiliaryLensFailure() {
+    val resolved = resolveFrontCameraIds(listOf("0", "1", "2")) { id ->
+      when (id) {
+        "0" -> android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK
+        "1" -> android.hardware.camera2.CameraCharacteristics.LENS_FACING_FRONT
+        else -> throw IllegalArgumentException("hidden aux camera $id")
+      }
+    }
+    assertEquals(listOf("1"), resolved)
+  }
 }

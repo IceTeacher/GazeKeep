@@ -34,15 +34,17 @@ internal interface CameraAvailabilityObserver {
   fun register(onAvailable: (String) -> Unit, onUnavailable: (String) -> Unit): AutoCloseable
 }
 
+internal fun resolveFrontCameraIds(cameraIds: List<String>, lensFacingReader: (String) -> Int?): List<String> =
+  cameraIds.filter { id ->
+    runCatching { lensFacingReader(id) }.getOrNull() == CameraCharacteristics.LENS_FACING_FRONT
+  }
+
 private class AndroidCameraAvailabilityObserver(context: Context) : CameraAvailabilityObserver {
   private val cameras = context.getSystemService(CameraManager::class.java)
   private val allIds = runCatching { cameras?.cameraIdList?.toList().orEmpty() }.getOrDefault(emptyList())
-  private val frontIds = runCatching {
-    allIds.filter {
-      cameras?.getCameraCharacteristics(it)?.get(CameraCharacteristics.LENS_FACING) ==
-        CameraCharacteristics.LENS_FACING_FRONT
-    }
-  }.getOrDefault(emptyList())
+  private val frontIds = resolveFrontCameraIds(allIds) { id ->
+    cameras?.getCameraCharacteristics(id)?.get(CameraCharacteristics.LENS_FACING)
+  }
 
   override fun frontCameraIds(): List<String> = frontIds
   override fun allCameraIds(): List<String> = allIds
