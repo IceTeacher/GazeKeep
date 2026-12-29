@@ -73,6 +73,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SIGNING_CERT_SHA256: ${{ vars.GAZEKEEP_SIGNING_CERT_SHA256 }}
           VERSION: ${{ steps.version.outputs.version_name }}
+          NOTES: ${{ steps.version.outputs.notes }}
         run: |
           set -euo pipefail
           if [ -z "$SIGNING_CERT_SHA256" ]; then
@@ -81,16 +82,43 @@ jobs:
           fi
           dist="$RUNNER_TEMP/dist"
           mkdir -p "$dist"
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$dist" \
-            --pattern '*.apk' --pattern '*.apk.sha256'
+          release_json="$RUNNER_TEMP/source-release.json"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets >"$release_json"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$dist" --pattern '*.apk'
           build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           expected="$(tr -d ':[:space:]' <<<"$SIGNING_CERT_SHA256" | tr '[:upper:]' '[:lower:]')"
           variants=(arm64-v8a armeabi-v7a x86_64 universal)
           test "$(find "$dist" -maxdepth 1 -name '*.apk' | wc -l)" -eq "${#variants[@]}"
-          # WHY：Release 资产可在发布后被替换；推送前重新核对摘要与证书，防止把被替换的包分发给 LSPosed 用户。
+          # WHY：Release 资产可在发布后被替换；推送前重新核对 GitHub 原生资产摘要、正文校验表与签名证书，防止把被替换或损坏的包分发给 LSPosed 用户。
           for variant in "${variants[@]}"; do
             name="gazekeep-$VERSION-$variant.apk"
-            (cd "$dist" && sha256sum -c "$name.sha256")
+            actual_sha="$(sha256sum "$dist/$name" | cut -d' ' -f1)"
+            digest="$(jq -er --arg name "$name" \
+              '.assets[] | select(.name == $name) | .digest // empty' "$release_json" |
+              tr '[:upper:]' '[:lower:]')"
+            if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "$name 缺少有效的 GitHub SHA-256 资产摘要：$digest" >&2
+              exit 1
+            fi
+            if [ "$actual_sha" != "${digest#sha256:}" ]; then
+              echo "$name 下载摘要不一致：实际 $actual_sha，GitHub 资产摘要 ${digest#sha256:}" >&2
+              exit 1
+            fi
+            mapfile -t note_shas < <(tr -d '\r' <"$NOTES" |
+              awk -F'|' -v name="$name" '
+                NF >= 5 {
+                  apk = $2; gsub(/^[ \t`]+|[ \t`]+$/, "", apk)
+                  sha = $5; gsub(/^[ \t`]+|[ \t`]+$/, "", sha)
+                  if (apk == name) print tolower(sha)
+                }')
+            if [ "${#note_shas[@]}" -ne 1 ] || [[ ! "${note_shas[0]}" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "$name 在 Release 正文安装包表格中缺少唯一有效的 SHA-256：${note_shas[*]:-无}" >&2
+              exit 1
+            fi
+            if [ "$actual_sha" != "${note_shas[0]}" ]; then
+              echo "$name 摘要与 Release 正文不一致：实际 $actual_sha，正文 ${note_shas[0]}" >&2
+              exit 1
+            fi
             "$build_tools/apksigner" verify "$dist/$name"
             mapfile -t certs < <("$build_tools/apksigner" verify --print-certs "$dist/$name" |
               sed -nE 's/^.*[Ss]igner.* certificate SHA-256 digest: ([0-9a-f]+)$/\1/p' | sort -u)

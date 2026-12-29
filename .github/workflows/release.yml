@@ -175,7 +175,6 @@ jobs:
               apk="$dist/gazekeep-$VERSION-$variant.apk"
               cp "$src" "$apk"
               sha="$(sha256sum "$apk" | cut -d' ' -f1)"
-              echo "$sha  $(basename "$apk")" >"$apk.sha256"
               size="$(numfmt --to=iec-i --suffix=B --format='%.1f' "$(stat -c %s "$apk")")"
               printf '%s\n' "| \`$(basename "$apk")\` | $variant | $size | \`$sha\` |" >"$RUNNER_TEMP/row-$variant.txt"
             ) &
@@ -244,7 +243,7 @@ jobs:
             cat "$TABLE"
           } >"$body"
           shopt -s nullglob
-          assets=("$DIST"/*.apk "$DIST"/*.apk.sha256)
+          assets=("$DIST"/*.apk)
           # 重跑时更新已有 Release，而不是因重复创建失败。
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease --title "$GITHUB_REF_NAME" \

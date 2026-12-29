@@ -7,10 +7,10 @@ This release focuses on stability and everyday usability. It has been verified o
 ### Added
 
 - **One unified Setup guide**: the Home prompt, Settings → **Setup guide**, and Diagnostics → **Open setup guide** now open the same flow, walking you through camera permission, facing-forward and look-away checks, and a quick live screen-timeout test.
-  - Granting camera permission never opens the camera automatically. A circular preview appears only after you tap **Start check**, and the camera closes immediately when the check passes, is canceled, you leave the page, or the screen turns off.
-  - Follow the moving arrows to look away. If lighting is too dim, multiple faces appear, or you haven't turned far enough, you get direct tips on what to adjust. If the look-away step doesn't pass, your passed forward check stays saved—just tap **Try this step again**.
+  - After granting camera permission, tap **Start check** to open the setup walkthrough for first-time setup and troubleshooting. The camera closes immediately when the check passes, is canceled, you leave the page, or the screen turns off.
+  - Follow the moving arrows to look away. If lighting is too dim, multiple faces appear, or you haven't turned far enough, you get direct tips on what to adjust.
   - The live test clearly separates a single screen extension from a confirmed pass past your original timeout. If your system screen timeout is longer than 90 seconds or set to Never, you'll see a note suggesting you turn GazeKeep on first and try it in daily apps later.
-- **Fresh installs default to All apps**: new installs work across most apps out of the box (the main switch stays off until you enable it, and camera apps are always skipped). Upgrades keep your existing app scope and lists, including empty whitelists.
+- **Default active app scope changed to All apps**: new installs work across most apps out of the box (the main switch stays off until you enable it, and camera apps are always skipped). Upgrades keep your existing app scope and lists.
 
 ### Improved
 
