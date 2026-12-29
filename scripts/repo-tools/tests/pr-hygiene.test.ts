@@ -134,6 +134,32 @@ describe("PR 卫生与拆分守卫", { concurrency: 4 }, () => {
     assert.match(res.stderr, /仓库工具或 Skill/);
   });
 
+  test("Android 变体测试目录不计入生产源码或业务代码，selftest 主源码仍受检", async (t) => {
+    const f = gitFixture(t);
+    const bigVariantTest = Array.from({ length: 1300 }, (_, i) => `val v${i} = ${i}`).join("\n") + "\n";
+    f.write(
+      "apps/app/backend/shizuku/src/testDebug/kotlin/cn/rainafter/app/gazekeep/backend/shizuku/UserActivityFaultInjectionTest.kt",
+      bigVariantTest,
+    );
+    f.write("apps/app/android/src/androidTestDebug/kotlin/SmokeTest.kt", "fun smoke() {}\n");
+    f.write("scripts/repo-tools/scripts/new-tool.ts", "export const ok = true;\n");
+    const variantTestOnly = f.commit("chore(dev-workflow): 🔨 调整测试与仓库工具脚本");
+
+    const okRes = await f.check("--base", f.base, "--head", variantTestOnly, "--strict");
+    assert.equal(okRes.status, 0, okRes.stderr || okRes.stdout);
+    assert.match(okRes.stdout, /生产源码 1 行 \/ 1 文件/);
+
+    // 生产源码包名中的 selftest 不可被误判为测试目录。
+    f.write(
+      "apps/app/android/src/main/kotlin/cn/rainafter/app/gazekeep/selftest/SelfTestCoordinator.kt",
+      "class SelfTestCoordinator\n",
+    );
+    const mixedWithSelfTest = f.commit("feat(android): ✨ 同时改动 selftest 生产源码");
+    const mixedRes = await f.check("--base", f.base, "--head", mixedWithSelfTest, "--strict");
+    assert.notEqual(mixedRes.status, 0);
+    assert.match(mixedRes.stderr, /仓库工具或 Skill/);
+  });
+
   test("dev 晋升 main 的发布 PR 豁免拆分告警并提示使用 Merge Commit", async (t) => {
     const f = gitFixture(t);
     f.write(

@@ -43,7 +43,8 @@ const DEBUG_LOG_ALLOWED_FILES = new Set([
   "apps/app/engine/src/main/kotlin/cn/rainafter/app/gazekeep/engine/runtime/DefaultEngineEffectRunner.kt",
 ]);
 const ANDROID_LOG_USAGE = /\bandroid\s*\.\s*util\s*\.\s*Log\b|\bLog\s*\.\s*(?:v|d|i|w|e|wtf)\s*\(/;
-const ANDROID_LOG_ALIAS = /^\s*import\s+android\.util\.Log\s+as\b/m;
+const ANDROID_LOG_ALIAS = /\bimport\s+android\s*\.\s*util\s*\.\s*Log\s+as\b/;
+const ANDROID_LOG_MEMBER_IMPORT = /\bimport\s+android\s*\.\s*util\s*\.\s*Log\s*\.\s*(?:\*|[A-Za-z_]\w*)/;
 const ANDROID_LOG_REF = /\b(?:android\s*\.\s*util\s*\.\s*)?Log\s*::/;
 const NON_DEBUG_LOG_CALL = /\bLog\s*\.\s*(?:v|i|w|e|wtf)\s*\(/;
 
@@ -211,6 +212,16 @@ function nextNonNewline(tokens: Token[], index: number): Token | undefined {
   return undefined;
 }
 
+function isLogDebugCall(tokens: Token[], index: number): boolean {
+  if (tokens[index]?.text !== "Log") return false;
+  const dot = nextNonNewline(tokens, index + 1);
+  const dotIdx = dot ? tokens.indexOf(dot, index + 1) : -1;
+  const method = dot?.text === "." ? nextNonNewline(tokens, dotIdx + 1) : undefined;
+  const methodIdx = method ? tokens.indexOf(method, dotIdx + 1) : -1;
+  const open = method?.text === "d" ? nextNonNewline(tokens, methodIdx + 1) : undefined;
+  return open?.text === "(";
+}
+
 /** 在已登记的调试日志文件中，逐调用点检查每处 Log.d 是否受 debugLogEnabled 肯定条件门控。 */
 function findUngatedDebugLogLines(stripped: string): number[] {
   const tokens = tokenizeKotlin(stripped);
@@ -251,6 +262,13 @@ function findUngatedDebugLogLines(stripped: string): number[] {
           }
         }
         if (closeIdx > openIdx) {
+          // 条件表达式自身在分支判定前求值，只受外层门控保护，不得被当前 if 自身条件放行。
+          const outerGated = blockStack.some(Boolean) || singleStmtActive;
+          if (!outerGated) {
+            for (let k = openIdx + 1; k < closeIdx; k++) {
+              if (isLogDebugCall(tokens, k)) ungatedLines.push(tokens[k].line);
+            }
+          }
           const gate = isPositiveDebugGate(tokens.slice(openIdx + 1, closeIdx).map((t) => t.text));
           const afterCond = nextNonNewline(tokens, closeIdx + 1);
           if (afterCond?.text === "{") {
@@ -302,16 +320,9 @@ function findUngatedDebugLogLines(stripped: string): number[] {
       else if (tok.text === ")") singleStmtParenDepth = Math.max(0, singleStmtParenDepth - 1);
     }
 
-    if (tok.text === "Log") {
-      const dot = nextNonNewline(tokens, i + 1);
-      const dotIdx = dot ? tokens.indexOf(dot, i + 1) : -1;
-      const method = dot?.text === "." ? nextNonNewline(tokens, dotIdx + 1) : undefined;
-      const methodIdx = method ? tokens.indexOf(method, dotIdx + 1) : -1;
-      const open = method?.text === "d" ? nextNonNewline(tokens, methodIdx + 1) : undefined;
-      if (open?.text === "(") {
-        const isGated = blockStack.some(Boolean) || singleStmtActive;
-        if (!isGated) ungatedLines.push(tok.line);
-      }
+    if (isLogDebugCall(tokens, i)) {
+      const isGated = blockStack.some(Boolean) || singleStmtActive;
+      if (!isGated) ungatedLines.push(tok.line);
     }
   }
   return ungatedLines;
@@ -351,8 +362,12 @@ export function violations(root: string) {
       if (module !== "xposed") {
         const stripped = stripKotlinCommentsAndStrings(content);
         const allowDebugLog = DEBUG_LOG_ALLOWED_FILES.has(rel);
-        if (ANDROID_LOG_ALIAS.test(stripped) || ANDROID_LOG_REF.test(stripped)) {
-          errors.push(`${rel}: 禁止对 android.util.Log 使用导入别名或函数引用绕过隐私日志守卫`);
+        if (
+          ANDROID_LOG_ALIAS.test(stripped) ||
+          ANDROID_LOG_MEMBER_IMPORT.test(stripped) ||
+          ANDROID_LOG_REF.test(stripped)
+        ) {
+          errors.push(`${rel}: 禁止对 android.util.Log 使用导入别名、成员导入或函数引用绕过隐私日志守卫`);
         }
         const reportMatches = (pattern: RegExp, message: (lineNo: number) => string) => {
           const globalPattern = new RegExp(pattern.source, "g");

@@ -192,6 +192,11 @@ describe("仓库文档与架构守卫", { concurrency: 4 }, () => {
       'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log as SysLog\nfun log(debugLogEnabled: Boolean) {\n  if (debugLogEnabled) SysLog.d("Tag", "aliased")\n}\n',
       'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) {\n  Log\n    .d("Tag", "multiline-ungated")\n}\n',
       'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) {\n  if (debugLogEnabled) Log\n    .w("Tag", "multiline-warn")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log() {\n  if (Log.d("Tag", "ungated-in-cond") > 0) {}\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) {\n  if (Log.d("Tag", "before-gate") > 0 && debugLogEnabled) {}\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) {\n  if (debugLogEnabled && Log.d("Tag", "in-cond") > 0) {}\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log.d\nfun log() {\n  d("Tag", "direct-member-import")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log.*\nfun log() {\n  d("Tag", "wildcard-member-import")\n}\n',
     ];
     for (const sample of bypassCases) {
       f.write("apps/app/android/src/main/kotlin/cn/rainafter/app/gazekeep/runtime/BackendSession.kt", sample);
@@ -210,6 +215,7 @@ describe("仓库文档与架构守卫", { concurrency: 4 }, () => {
         "  if (config.debugLogEnabled && extra) {",
         '    val msg = "multi-line"',
         '    Log.d("Tag", msg)',
+        '    if (Log.d("Tag", "outer-gated-cond") > 0) {}',
         "  }",
         "}",
         "",

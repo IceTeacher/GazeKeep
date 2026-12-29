@@ -47,7 +47,8 @@ export function isTestOrSnapshotPath(path: string): boolean {
     path.startsWith("apps/app/e2e/") ||
     path.startsWith("apps/web/tests/") ||
     path.startsWith("scripts/repo-tools/tests/") ||
-    /\/(test|tests|commonTest|androidHostTest|androidTest|screenshots)\//.test(path)
+    /^apps\/app\/.+\/src\/(?:test(?:[A-Z0-9_][^/]*)?|[^/]*Test[^/]*)\//.test(path) ||
+    /\/(test|tests|screenshots)\//.test(path)
   );
 }
 
