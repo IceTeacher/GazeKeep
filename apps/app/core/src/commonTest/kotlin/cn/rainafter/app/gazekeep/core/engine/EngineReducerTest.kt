@@ -8,6 +8,7 @@ import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.FrameVerdict
 import cn.rainafter.app.gazekeep.core.model.GazeConfig
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
 import cn.rainafter.app.gazekeep.core.policy.GateDecision
 import cn.rainafter.app.gazekeep.core.policy.SkipReason
 import kotlin.test.Test
@@ -498,7 +499,7 @@ class EngineReducerTest {
   fun chargingHoldExemptionSkipsLimitAndPreservesAwayAndUnknownYields() {
     val config = GazeConfig(enabled = true, maxHoldMinutes = 10, unlimitedHoldWhileCharging = true)
     val extending = EngineReducer.reduce(
-      capturing(ready(context = EngineContext(isCharging = true), config = config)),
+      capturing(ready(context = EngineContext(powerConnection = PowerConnectionState.Connected), config = config)),
       EngineEvent.CaptureFinished(Attention.Looking, emptyList(), 25L),
       13_000L,
     ).snapshot
@@ -509,7 +510,7 @@ class EngineReducerTest {
 
     val gated = EngineReducer.reduce(
       done.snapshot.copy(state = EngineState.Gating(deadline)),
-      EngineEvent.GateResult(GateDecision.Proceed, isCharging = true),
+      EngineEvent.GateResult(GateDecision.Proceed, powerConnection = PowerConnectionState.Connected),
       99_999_999L,
     )
     assertIs<EngineState.Capturing>(gated.snapshot.state)
@@ -527,7 +528,7 @@ class EngineReducerTest {
     assertTrue(EngineEffect.Release in away.effects)
 
     val unknown = EngineReducer.reduce(
-      capturing(ready(context = EngineContext(isCharging = true), config = config)),
+      capturing(ready(context = EngineContext(powerConnection = PowerConnectionState.Connected), config = config)),
       EngineEvent.CaptureFinished(Attention.Unknown, emptyList(), 30L),
       100_000_100L,
     )
@@ -540,10 +541,14 @@ class EngineReducerTest {
   fun pluggingInClearsActiveTimerAndUnlocksMaxHold() {
     val config = GazeConfig(enabled = true, maxHoldMinutes = 10, unlimitedHoldWhileCharging = true)
     val active = ready(
-      context = EngineContext(holdStartUptime = 1_000L, isCharging = false),
+      context = EngineContext(holdStartUptime = 1_000L, powerConnection = PowerConnectionState.Disconnected),
       config = config,
     )
-    val plugged = EngineReducer.reduce(active, EngineEvent.ChargingChanged(true), 500_000L)
+    val plugged = EngineReducer.reduce(
+      active,
+      EngineEvent.ChargingChanged(PowerConnectionState.Connected, powerEpoch = 1L),
+      500_000L,
+    )
     assertTrue(plugged.snapshot.context.isCharging)
     assertEquals(null, plugged.snapshot.context.holdStartUptime)
     assertFalse(plugged.snapshot.context.forcedYieldPending)
@@ -553,10 +558,18 @@ class EngineReducerTest {
 
     val locked = ready(
       state = EngineState.Yielded(YieldReason.MaxHold),
-      context = EngineContext(holdStartUptime = 1_000L, forcedYieldPending = true, isCharging = false),
+      context = EngineContext(
+        holdStartUptime = 1_000L,
+        forcedYieldPending = true,
+        powerConnection = PowerConnectionState.Disconnected,
+      ),
       config = config,
     )
-    val unlocked = EngineReducer.reduce(locked, EngineEvent.ChargingChanged(true), 700_000L)
+    val unlocked = EngineReducer.reduce(
+      locked,
+      EngineEvent.ChargingChanged(PowerConnectionState.Connected, powerEpoch = 1L),
+      700_000L,
+    )
     assertEquals(EngineState.Yielded(YieldReason.WaitingDeadline), unlocked.snapshot.state)
     assertEquals(null, unlocked.snapshot.context.holdStartUptime)
     assertFalse(unlocked.snapshot.context.forcedYieldPending)
@@ -566,7 +579,11 @@ class EngineReducerTest {
 
     val lockedChargingDisabled = ready(
       state = EngineState.Yielded(YieldReason.MaxHold),
-      context = EngineContext(holdStartUptime = 1_000L, forcedYieldPending = true, isCharging = true),
+      context = EngineContext(
+        holdStartUptime = 1_000L,
+        forcedYieldPending = true,
+        powerConnection = PowerConnectionState.Connected,
+      ),
       config = config.copy(unlimitedHoldWhileCharging = false),
     )
     val unlockedByConfig = EngineReducer.reduce(lockedChargingDisabled, EngineEvent.ConfigChanged(config), 700_500L)
@@ -577,10 +594,14 @@ class EngineReducerTest {
     val gatedPluggedIn = EngineReducer.reduce(
       ready(
         state = EngineState.Gating(deadline),
-        context = EngineContext(holdStartUptime = 1_000L, forcedYieldPending = true, isCharging = false),
+        context = EngineContext(
+          holdStartUptime = 1_000L,
+          forcedYieldPending = true,
+          powerConnection = PowerConnectionState.Disconnected,
+        ),
         config = config,
       ),
-      EngineEvent.GateResult(GateDecision.Proceed, isCharging = true),
+      EngineEvent.GateResult(GateDecision.Proceed, powerConnection = PowerConnectionState.Connected),
       701_000L,
     )
     assertIs<EngineState.Capturing>(gatedPluggedIn.snapshot.state)
@@ -595,7 +616,7 @@ class EngineReducerTest {
   fun unpluggingRestartsFullHoldLimitWithoutCountingChargingTime() {
     val config = GazeConfig(enabled = true, maxHoldMinutes = 10, unlimitedHoldWhileCharging = true)
     val chargedExtend = EngineReducer.reduce(
-      capturing(ready(context = EngineContext(isCharging = true), config = config)),
+      capturing(ready(context = EngineContext(powerConnection = PowerConnectionState.Connected), config = config)),
       EngineEvent.CaptureFinished(Attention.Looking, emptyList(), 20L),
       13_000L,
     ).snapshot.let {
@@ -603,7 +624,11 @@ class EngineReducerTest {
     }
     assertEquals(null, chargedExtend.context.holdStartUptime)
 
-    val unplugged = EngineReducer.reduce(chargedExtend, EngineEvent.ChargingChanged(false), 3_600_000L).snapshot
+    val unplugged = EngineReducer.reduce(
+      chargedExtend,
+      EngineEvent.ChargingChanged(PowerConnectionState.Disconnected, powerEpoch = 1L),
+      3_600_000L,
+    ).snapshot
     assertFalse(unplugged.context.isCharging)
     assertEquals(null, unplugged.context.holdStartUptime)
 
@@ -630,10 +655,10 @@ class EngineReducerTest {
     assertEquals(EngineState.Yielded(YieldReason.MaxHold), expired.snapshot.state)
     assertTrue(EngineEffect.ForceRelease in expired.effects)
 
-    // 即使未先收到广播，门控轮次检测到拔电同样立即同步 isCharging 并自后续首次 Extend 重新计时。
+    // 即使未先收到广播，门控轮次检测到拔电同样立即同步 powerConnection 并自后续首次 Extend 重新计时。
     val gateUnplugged = EngineReducer.reduce(
       chargedExtend.copy(state = EngineState.Gating(deadline)),
-      EngineEvent.GateResult(GateDecision.Proceed, isCharging = false),
+      EngineEvent.GateResult(GateDecision.Proceed, powerConnection = PowerConnectionState.Disconnected),
       3_620_000L,
     )
     assertIs<EngineState.Capturing>(gateUnplugged.snapshot.state)
@@ -656,15 +681,22 @@ class EngineReducerTest {
   @Test
   fun chargingStateSurvivesScreenOffAndScreenOn() {
     val start = ready(
-      context = EngineContext(isCharging = true, darkUnknownStreak = 1, holdStartUptime = 100L),
+      context = EngineContext(
+        powerConnection = PowerConnectionState.Connected,
+        powerEpoch = 3L,
+        darkUnknownStreak = 1,
+        holdStartUptime = 100L,
+      ),
     )
     val off = EngineReducer.reduce(start, EngineEvent.ScreenOff, 2_000L).snapshot
     assertTrue(off.context.isCharging)
+    assertEquals(3L, off.context.powerEpoch)
     assertEquals(1, off.context.darkUnknownStreak)
     assertEquals(null, off.context.holdStartUptime)
 
     val on = EngineReducer.reduce(off, EngineEvent.ScreenOn, 3_000L).snapshot
     assertTrue(on.context.isCharging)
+    assertEquals(3L, on.context.powerEpoch)
   }
 
   @Test
@@ -672,7 +704,11 @@ class EngineReducerTest {
     val config = GazeConfig(enabled = true, maxHoldMinutes = 10, unlimitedHoldWhileCharging = false)
     val lockedWhileCharging = ready(
       state = EngineState.Yielded(YieldReason.MaxHold),
-      context = EngineContext(holdStartUptime = 1_000L, forcedYieldPending = true, isCharging = true),
+      context = EngineContext(
+        holdStartUptime = 1_000L,
+        forcedYieldPending = true,
+        powerConnection = PowerConnectionState.Connected,
+      ),
       config = config,
     )
     // 路径 1：在无后端禁用期间满足充电豁免，恢复后端后首轮 DeadlineUpdated 不得误锁 MaxHold。
@@ -696,7 +732,11 @@ class EngineReducerTest {
     // 路径 2：deadlineUpdated 入口直遇 forcedYieldPending 且当前豁免时，清理待锁定状态并正常预约。
     val directPendingWhileExempt = ready(
       state = EngineState.Yielded(YieldReason.WaitingDeadline),
-      context = EngineContext(holdStartUptime = 1_000L, forcedYieldPending = true, isCharging = true),
+      context = EngineContext(
+        holdStartUptime = 1_000L,
+        forcedYieldPending = true,
+        powerConnection = PowerConnectionState.Connected,
+      ),
       config = config.copy(unlimitedHoldWhileCharging = true),
     )
     val directDeadline = EngineReducer.reduce(directPendingWhileExempt, EngineEvent.DeadlineUpdated(deadline), 0L)
@@ -708,7 +748,11 @@ class EngineReducerTest {
     // 路径 3：未满足豁免时，后端闪断恢复仍保守维持 MaxHold 约束，不因重连绕过一次熄屏。
     val unexemptLocked = ready(
       state = EngineState.Yielded(YieldReason.MaxHold),
-      context = EngineContext(holdStartUptime = 1_000L, forcedYieldPending = true, isCharging = false),
+      context = EngineContext(
+        holdStartUptime = 1_000L,
+        forcedYieldPending = true,
+        powerConnection = PowerConnectionState.Disconnected,
+      ),
       config = config,
     )
     val droppedUnexempt = EngineReducer.reduce(unexemptLocked, EngineEvent.BackendSelected(null), 60_000L).snapshot
@@ -736,7 +780,7 @@ class EngineReducerTest {
       EngineEvent.GateResult(
         result = GateDecision.Skip(SkipReason.PowerSaveMode),
         foregroundPackage = "demo.app",
-        isCharging = false,
+        powerConnection = PowerConnectionState.Disconnected,
         batteryPercent = 42,
         powerSaveMode = true,
       ),
@@ -747,6 +791,7 @@ class EngineReducerTest {
     assertFalse(skipRecord.attemptedCamera)
     assertEquals(42, skipRecord.batteryPercent)
     assertEquals(false, skipRecord.isCharging)
+    assertEquals(PowerConnectionState.Disconnected, skipRecord.powerConnection)
     assertEquals(true, skipRecord.powerSaveMode)
     assertFalse(skipRecord.inMaxHoldLimit)
 
@@ -755,7 +800,7 @@ class EngineReducerTest {
       EngineEvent.GateResult(
         result = GateDecision.Proceed,
         foregroundPackage = "demo.app",
-        isCharging = true,
+        powerConnection = PowerConnectionState.Connected,
         batteryPercent = 88,
         powerSaveMode = false,
       ),
@@ -792,6 +837,7 @@ class EngineReducerTest {
     assertTrue(extendRecord.retriedFastFallback)
     assertEquals(88, extendRecord.batteryPercent)
     assertEquals(true, extendRecord.isCharging)
+    assertEquals(PowerConnectionState.Connected, extendRecord.powerConnection)
     assertEquals(false, extendRecord.powerSaveMode)
 
     // Reaching max hold marks inMaxHoldLimit = true and yields without Extend.
@@ -807,5 +853,203 @@ class EngineReducerTest {
     assertTrue(maxHoldRecord.inMaxHoldLimit)
     assertFalse(maxHoldRecord.attemptedCamera)
     assertTrue(hitMaxHold.effects.none { it is EngineEffect.Extend })
+  }
+
+  @Test
+  fun staleGateResultCannotOverwriteNewerUnplugChargingChangedEvent() {
+    val config = GazeConfig(enabled = true, maxHoldMinutes = 10, unlimitedHoldWhileCharging = true)
+    // 门控启动时（epoch=1）设备仍在接电，传感器等待中途用户拔电触发 ChargingChanged(Disconnected, epoch=2)。
+    val gating = ready(
+      state = EngineState.Gating(deadline),
+      context = EngineContext(
+        holdStartUptime = 1_000L,
+        forcedYieldPending = true,
+        powerConnection = PowerConnectionState.Connected,
+        powerEpoch = 1L,
+      ),
+      config = config,
+    )
+    val unplugged = EngineReducer.reduce(
+      gating,
+      EngineEvent.ChargingChanged(PowerConnectionState.Disconnected, powerEpoch = 2L),
+      12_050L,
+    ).snapshot
+    assertEquals(PowerConnectionState.Disconnected, unplugged.context.powerConnection)
+    assertEquals(2L, unplugged.context.powerEpoch)
+
+    // 旧代次（epoch=1）GateResult(Connected) 到达时绝不能覆盖拔电态，也不得解除 MaxHold。
+    val afterStaleGate = EngineReducer.reduce(
+      unplugged,
+      EngineEvent.GateResult(
+        result = GateDecision.Proceed,
+        deadline = deadline,
+        powerConnection = PowerConnectionState.Connected,
+        powerEpoch = 1L,
+      ),
+      12_500L,
+    )
+    assertEquals(PowerConnectionState.Disconnected, afterStaleGate.snapshot.context.powerConnection)
+    assertFalse(afterStaleGate.snapshot.context.isCharging)
+    assertEquals(EngineState.Yielded(YieldReason.MaxHold), afterStaleGate.snapshot.state)
+    assertTrue(EngineEffect.ForceRelease in afterStaleGate.effects)
+
+    // Unknown 电源态绝不豁免 MaxHold。
+    val unknownPower = ready(
+      state = EngineState.Gating(deadline),
+      context = EngineContext(
+        holdStartUptime = 1_000L,
+        forcedYieldPending = true,
+        powerConnection = PowerConnectionState.Unknown,
+        powerEpoch = 3L,
+      ),
+      config = config,
+    )
+    val unknownResult = EngineReducer.reduce(
+      unknownPower,
+      EngineEvent.GateResult(
+        result = GateDecision.Proceed,
+        deadline = deadline,
+        powerConnection = PowerConnectionState.Unknown,
+        powerEpoch = 3L,
+      ),
+      12_600L,
+    )
+    assertEquals(EngineState.Yielded(YieldReason.MaxHold), unknownResult.snapshot.state)
+    assertTrue(EngineEffect.ForceRelease in unknownResult.effects)
+  }
+
+  @Test
+  fun holdLimitReachedNeverEscapesDisabledState() {
+    val activeDeadline = TimeoutDeadline(30_000L, ExtendToken.Seq(42L), "demo.app")
+    val base = ready(
+      state = EngineState.Armed(activeDeadline, wakeAt = 22_000L),
+      context = EngineContext(holdStartUptime = 1_000L, powerConnection = PowerConnectionState.Disconnected),
+    )
+
+    val disabledCases = listOf(
+      EngineReducer.reduce(base, EngineEvent.CameraPermissionLost, 10_000L).snapshot,
+      EngineReducer.reduce(base, EngineEvent.BackendSwitching, 10_000L).snapshot,
+      EngineReducer.reduce(base, EngineEvent.ConfigChanged(base.config.copy(enabled = false)), 10_000L).snapshot,
+    )
+
+    for (disabledSnapshot in disabledCases) {
+      assertEquals(EngineState.Disabled, disabledSnapshot.state)
+      val afterHoldLimit = EngineReducer.reduce(
+        disabledSnapshot,
+        EngineEvent.HoldLimitReached(startUptime = 1_000L),
+        10_100L,
+      )
+      assertEquals(EngineState.Disabled, afterHoldLimit.snapshot.state)
+      assertFalse(EngineEffect.ForceRelease in afterHoldLimit.effects)
+
+      val afterUserTouch = EngineReducer.reduce(
+        afterHoldLimit.snapshot,
+        EngineEvent.UserActivity(uptime = 10_200L),
+        10_200L,
+      )
+      assertEquals(EngineState.Disabled, afterUserTouch.snapshot.state)
+
+      val afterDeadline = EngineReducer.reduce(
+        afterUserTouch.snapshot,
+        EngineEvent.DeadlineUpdated(activeDeadline.copy(token = ExtendToken.Seq(43L), screenOffAtUptime = 40_000L)),
+        10_300L,
+      )
+      assertEquals(EngineState.Disabled, afterDeadline.snapshot.state)
+      assertTrue(afterDeadline.effects.none { it is EngineEffect.ScheduleWake || it is EngineEffect.RunGates })
+    }
+  }
+
+  @Test
+  fun userActivityWhileDisabledClearsPendingMaxHoldBeforeRecovery() {
+    val activeDeadline = TimeoutDeadline(30_000L, ExtendToken.Seq(50L), "demo.app")
+    val config = GazeConfig(enabled = true, maxHoldMinutes = 10, unlimitedHoldWhileCharging = false)
+
+    // 路径 A：后端切换进入 Disabled 后收到迟到 HoldLimitReached，期间用户触摸重置，恢复后首个 DeadlineUpdated 不得误锁 MaxHold。
+    val switching = EngineReducer.reduce(
+      ready(
+        state = EngineState.Armed(activeDeadline, wakeAt = 22_000L),
+        context = EngineContext(
+          holdStartUptime = 1_000L,
+          lookingStreak = 2,
+          powerConnection = PowerConnectionState.Disconnected,
+        ),
+        config = config,
+      ),
+      EngineEvent.BackendSwitching,
+      10_000L,
+    ).snapshot
+    val lateHold = EngineReducer.reduce(
+      switching,
+      EngineEvent.HoldLimitReached(startUptime = 1_000L),
+      10_100L,
+    ).snapshot
+    assertTrue(lateHold.context.forcedYieldPending)
+
+    val touchedWhileDisabled = EngineReducer.reduce(
+      lateHold,
+      EngineEvent.UserActivity(uptime = 10_200L),
+      10_200L,
+    ).snapshot
+    assertEquals(EngineState.Disabled, touchedWhileDisabled.state)
+    assertEquals(null, touchedWhileDisabled.context.holdStartUptime)
+    assertFalse(touchedWhileDisabled.context.forcedYieldPending)
+    assertEquals(0, touchedWhileDisabled.context.lookingStreak)
+
+    val recovered = EngineReducer.reduce(
+      touchedWhileDisabled,
+      EngineEvent.BackendSelected(BackendId.Lsposed),
+      10_300L,
+    ).snapshot
+    for (externalActivity in listOf(null, 10_200L)) {
+      val nextDeadline = activeDeadline.copy(
+        screenOffAtUptime = 40_000L,
+        token = ExtendToken.Seq(51L),
+        lastExternalActivityUptime = externalActivity,
+      )
+      val afterDeadline = EngineReducer.reduce(recovered, EngineEvent.DeadlineUpdated(nextDeadline), 10_400L)
+      assertIs<EngineState.Armed>(afterDeadline.snapshot.state)
+      assertFalse(afterDeadline.snapshot.context.forcedYieldPending)
+      assertTrue(EngineEffect.ForceRelease !in afterDeadline.effects)
+    }
+
+    // 路径 B：已处于 MaxHold 锁定时后端闪断进入 Disabled，期间用户触摸后恢复也不得残留 MaxHold。
+    val locked = ready(
+      state = EngineState.Yielded(YieldReason.MaxHold),
+      context = EngineContext(
+        holdStartUptime = 1_000L,
+        forcedYieldPending = true,
+        powerConnection = PowerConnectionState.Disconnected,
+      ),
+      config = config,
+    )
+    val dropped = EngineReducer.reduce(locked, EngineEvent.BackendSelected(null), 20_000L).snapshot
+    val touchedDuringDrop = EngineReducer.reduce(dropped, EngineEvent.UserActivity(20_100L), 20_100L).snapshot
+    val reconnected = EngineReducer.reduce(
+      touchedDuringDrop,
+      EngineEvent.BackendSelected(BackendId.Shizuku),
+      20_200L,
+    ).snapshot
+    val resumed = EngineReducer.reduce(
+      reconnected,
+      EngineEvent.DeadlineUpdated(activeDeadline.copy(screenOffAtUptime = 50_000L, token = ExtendToken.Seq(52L))),
+      20_300L,
+    )
+    assertIs<EngineState.Armed>(resumed.snapshot.state)
+    assertFalse(resumed.snapshot.context.forcedYieldPending)
+
+    // 反例守卫：禁用态收到迟到 HoldLimitReached 但未发生用户活动时，恢复后仍须保守触发 MaxHold。
+    val recoveredWithoutTouch = EngineReducer.reduce(
+      lateHold,
+      EngineEvent.BackendSelected(BackendId.Shizuku),
+      10_300L,
+    ).snapshot
+    val stillMaxHold = EngineReducer.reduce(
+      recoveredWithoutTouch,
+      EngineEvent.DeadlineUpdated(activeDeadline.copy(screenOffAtUptime = 40_000L, token = ExtendToken.Seq(53L))),
+      10_400L,
+    )
+    assertEquals(EngineState.Yielded(YieldReason.MaxHold), stillMaxHold.snapshot.state)
+    assertTrue(stillMaxHold.snapshot.context.forcedYieldPending)
+    assertTrue(EngineEffect.ForceRelease in stillMaxHold.effects)
   }
 }

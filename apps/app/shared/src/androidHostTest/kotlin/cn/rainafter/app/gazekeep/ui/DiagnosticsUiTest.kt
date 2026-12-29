@@ -15,7 +15,9 @@ import cn.rainafter.app.gazekeep.core.model.AppFilterMode
 import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.BackendLock
+import cn.rainafter.app.gazekeep.core.model.BatteryChargeActivity
 import cn.rainafter.app.gazekeep.core.model.FrameVerdict
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
 import cn.rainafter.app.gazekeep.core.model.Readiness
 import cn.rainafter.app.gazekeep.core.model.SetupStep
 import cn.rainafter.app.gazekeep.ui.contract.DiagnosticsSnapshot
@@ -48,6 +50,9 @@ import gazekeep.shared.generated.resources.diag_section_checks
 import gazekeep.shared.generated.resources.diag_section_environment
 import gazekeep.shared.generated.resources.diag_section_last_decision
 import gazekeep.shared.generated.resources.diag_section_primary
+import gazekeep.shared.generated.resources.diag_stat_battery_connection_unknown
+import gazekeep.shared.generated.resources.diag_stat_battery_discharging
+import gazekeep.shared.generated.resources.diag_stat_battery_paused_or_full
 import gazekeep.shared.generated.resources.diag_title
 import gazekeep.shared.generated.resources.home_diagnostics_entry
 import gazekeep.shared.generated.resources.m2_shizuku_needs_permission
@@ -86,7 +91,8 @@ class DiagnosticsUiTest {
       diagnostics = DiagnosticsSnapshot(
         cameraAvailability = CameraAvailabilityStatus.Available,
         batteryPercent = 82,
-        isCharging = false,
+        powerConnection = PowerConnectionState.Disconnected,
+        chargeActivity = BatteryChargeActivity.Discharging,
         powerSaveMode = false,
       ),
     )
@@ -361,5 +367,33 @@ class DiagnosticsUiTest {
     app.openDiagnosticsFromHome()
     app.assertShown(text(Res.string.diag_reason_backend_unavailable_title))
     app.assertNotShown(text(Res.string.diag_reason_normal_extended_title))
+  }
+
+  @Test
+  fun environmentBatteryRendersThreeStatePowerWithoutMisreportingUnknownAsUnplugged() {
+    val base = runningReadyState()
+    val app = rule.launchApp(
+      base.copy(
+        diagnostics = base.diagnostics.copy(
+          batteryPercent = 80,
+          powerConnection = PowerConnectionState.Connected,
+          chargeActivity = BatteryChargeActivity.PausedOrFull,
+        ),
+      ),
+    )
+    app.openDiagnosticsFromHome()
+    rule.onNodeWithText(text(Res.string.diag_section_environment)).performScrollTo()
+    app.assertShown(text(Res.string.diag_stat_battery_paused_or_full, 80))
+
+    app.controller.state.value = base.copy(
+      diagnostics = base.diagnostics.copy(
+        batteryPercent = 50,
+        powerConnection = PowerConnectionState.Unknown,
+        chargeActivity = BatteryChargeActivity.Unknown,
+      ),
+    )
+    rule.waitForIdle()
+    app.assertShown(text(Res.string.diag_stat_battery_connection_unknown, 50))
+    app.assertNotShown(text(Res.string.diag_stat_battery_discharging, 50))
   }
 }

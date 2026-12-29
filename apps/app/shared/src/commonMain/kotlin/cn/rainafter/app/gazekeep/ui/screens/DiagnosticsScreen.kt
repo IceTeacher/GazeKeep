@@ -39,6 +39,8 @@ import cn.rainafter.app.gazekeep.core.diagnostic.DiagnosticReport
 import cn.rainafter.app.gazekeep.core.diagnostic.ScopeHitStatus
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.BackendLock
+import cn.rainafter.app.gazekeep.core.model.BatteryChargeActivity
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
 import cn.rainafter.app.gazekeep.core.model.Readiness
 import cn.rainafter.app.gazekeep.ui.components.AppScaffold
 import cn.rainafter.app.gazekeep.ui.components.SettingsGroupTitle
@@ -92,8 +94,15 @@ import gazekeep.shared.generated.resources.diag_section_environment
 import gazekeep.shared.generated.resources.diag_section_last_decision
 import gazekeep.shared.generated.resources.diag_section_primary
 import gazekeep.shared.generated.resources.diag_stat_battery_charging
+import gazekeep.shared.generated.resources.diag_stat_battery_connected
+import gazekeep.shared.generated.resources.diag_stat_battery_connection_unknown
 import gazekeep.shared.generated.resources.diag_stat_battery_discharging
+import gazekeep.shared.generated.resources.diag_stat_battery_paused_or_full
 import gazekeep.shared.generated.resources.diag_stat_battery_unknown
+import gazekeep.shared.generated.resources.diag_stat_power_connected
+import gazekeep.shared.generated.resources.diag_stat_power_connected_charging
+import gazekeep.shared.generated.resources.diag_stat_power_connected_paused
+import gazekeep.shared.generated.resources.diag_stat_power_disconnected
 import gazekeep.shared.generated.resources.diag_title
 import gazekeep.shared.generated.resources.diag_unexpected_stop_summary
 import gazekeep.shared.generated.resources.diag_unexpected_stop_title
@@ -136,7 +145,7 @@ internal fun DiagnosticsScreen(
         recoveryStates = state.recoveryStates,
         cameraAvailability = state.diagnostics.cameraAvailability,
         batteryPercent = state.diagnostics.batteryPercent,
-        isCharging = state.diagnostics.isCharging,
+        powerConnection = state.diagnostics.powerConnection,
         powerSaveMode = state.diagnostics.powerSaveMode,
         lastRecord = state.lastRecord,
         lastRecovery = state.lastRecovery,
@@ -356,10 +365,31 @@ private fun EnvironmentCard(state: ControllerState, report: DiagnosticReport) {
   val powerCheck = report.checks.first { it.id == DiagnosticCheckId.PowerState }
 
   val battery = state.diagnostics.batteryPercent
+  val connection = state.diagnostics.powerConnection
+  val activity = state.diagnostics.chargeActivity
   val batteryText = when {
-    battery == null -> stringResource(Res.string.diag_stat_battery_unknown)
-    state.diagnostics.isCharging == true -> stringResource(Res.string.diag_stat_battery_charging, battery)
-    else -> stringResource(Res.string.diag_stat_battery_discharging, battery)
+    battery == null -> when (connection) {
+      PowerConnectionState.Connected -> when (activity) {
+        BatteryChargeActivity.Charging -> stringResource(Res.string.diag_stat_power_connected_charging)
+        BatteryChargeActivity.PausedOrFull -> stringResource(Res.string.diag_stat_power_connected_paused)
+        else -> stringResource(Res.string.diag_stat_power_connected)
+      }
+
+      PowerConnectionState.Disconnected -> stringResource(Res.string.diag_stat_power_disconnected)
+
+      PowerConnectionState.Unknown -> stringResource(Res.string.diag_stat_battery_unknown)
+    }
+
+    connection == PowerConnectionState.Connected -> when (activity) {
+      BatteryChargeActivity.Charging -> stringResource(Res.string.diag_stat_battery_charging, battery)
+      BatteryChargeActivity.PausedOrFull -> stringResource(Res.string.diag_stat_battery_paused_or_full, battery)
+      else -> stringResource(Res.string.diag_stat_battery_connected, battery)
+    }
+
+    connection == PowerConnectionState.Disconnected ->
+      stringResource(Res.string.diag_stat_battery_discharging, battery)
+
+    else -> stringResource(Res.string.diag_stat_battery_connection_unknown, battery)
   }
   val batteryColor = if (powerCheck.reason == DiagnosticReason.GateLowBattery) {
     natureAccentColor(powerCheck.nature)

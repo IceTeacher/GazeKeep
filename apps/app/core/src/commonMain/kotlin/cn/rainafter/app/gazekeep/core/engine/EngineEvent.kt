@@ -7,6 +7,7 @@ import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.FrameVerdict
 import cn.rainafter.app.gazekeep.core.model.GazeConfig
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
 import cn.rainafter.app.gazekeep.core.policy.GateDecision
 
 sealed interface EngineEvent {
@@ -20,12 +21,13 @@ sealed interface EngineEvent {
   data class UserActivity(val uptime: Long) : EngineEvent
   data class ScheduledWakeFired(val atUptime: Long) : EngineEvent
   data class HoldLimitReached(val startUptime: Long) : EngineEvent
-  data class ChargingChanged(val isCharging: Boolean) : EngineEvent
+  data class ChargingChanged(val connection: PowerConnectionState, val powerEpoch: Long = 0L) : EngineEvent
   data class GateResult(
     val result: GateDecision,
     val foregroundPackage: String? = null,
     val deadline: TimeoutDeadline? = null,
-    val isCharging: Boolean? = null,
+    val powerConnection: PowerConnectionState? = null,
+    val powerEpoch: Long = 0L,
     val batteryPercent: Int? = null,
     val powerSaveMode: Boolean? = null,
   ) : EngineEvent

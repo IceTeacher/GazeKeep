@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.database.ContentObserver
-import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -20,10 +19,13 @@ import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState
 import cn.rainafter.app.gazekeep.core.diagnostic.CameraAvailabilityStatus
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.BackendLock
+import cn.rainafter.app.gazekeep.core.model.BatteryChargeActivity
 import cn.rainafter.app.gazekeep.core.model.ConfigBackupCodec
 import cn.rainafter.app.gazekeep.core.model.ConfigExportResult
 import cn.rainafter.app.gazekeep.core.model.ConfigImportResult
 import cn.rainafter.app.gazekeep.core.model.GazeConfig
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
+import cn.rainafter.app.gazekeep.core.model.PowerSnapshot
 import cn.rainafter.app.gazekeep.core.model.Readiness
 import cn.rainafter.app.gazekeep.core.policy.EnableRequirement
 import cn.rainafter.app.gazekeep.core.policy.enableRequirement
@@ -31,6 +33,7 @@ import cn.rainafter.app.gazekeep.core.policy.shouldSyncHideCameraIndicator
 import cn.rainafter.app.gazekeep.engine.camera.CaptureOwnershipCoordinator
 import cn.rainafter.app.gazekeep.engine.config.ConfigStore
 import cn.rainafter.app.gazekeep.engine.config.StoredSettings
+import cn.rainafter.app.gazekeep.engine.gate.AndroidPowerStateReader
 import cn.rainafter.app.gazekeep.engine.gate.CameraAvailabilityProbe
 import cn.rainafter.app.gazekeep.notification.DecisionLogs
 import cn.rainafter.app.gazekeep.runtime.RuntimeStatusStore
@@ -63,12 +66,6 @@ import kotlinx.coroutines.withContext
 import rikka.shizuku.Shizuku
 import java.util.concurrent.atomic.AtomicLong
 
-internal data class PowerStateSnapshot(
-  val batteryPercent: Int? = null,
-  val isCharging: Boolean? = null,
-  val powerSaveMode: Boolean? = null,
-)
-
 class AndroidGazeKeepController internal constructor(
   context: Context,
   private val store: ConfigStore,
@@ -77,7 +74,7 @@ class AndroidGazeKeepController internal constructor(
   private val reconfigureAction: () -> Unit,
   private val stopAction: () -> Unit,
   private val cameraAvailabilityProbe: suspend () -> CameraAvailabilityStatus,
-  private val powerStateReader: () -> PowerStateSnapshot,
+  private val powerStateReader: () -> PowerSnapshot,
   private val retryRateLimitedBackends: () -> Boolean,
   private val uptimeClock: () -> Long,
   private val attachSystemListeners: Boolean,
@@ -98,7 +95,7 @@ class AndroidGazeKeepController internal constructor(
     reconfigureAction = { ServiceActivation.reconfigure(context.applicationContext) },
     stopAction = { ServiceActivation.stop(context.applicationContext) },
     cameraAvailabilityProbe = { CameraAvailabilityProbe(context.applicationContext).probe() },
-    powerStateReader = { readPowerStateSnapshot(context.applicationContext) },
+    powerStateReader = { AndroidPowerStateReader.read(context.applicationContext) },
     retryRateLimitedBackends = { RuntimeStatusStore.retryRateLimitedBackends() },
     uptimeClock = { SystemClock.uptimeMillis() },
     attachSystemListeners = true,
@@ -157,19 +154,37 @@ class AndroidGazeKeepController internal constructor(
   }
   private val powerReceiver = object : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-      handlePowerBroadcast()
+      handlePowerBroadcast(intent.action)
     }
   }
 
-  internal fun handlePowerBroadcast() {
+  internal fun handlePowerBroadcast(action: String? = null) {
     scope.launch {
       val powerResult = runProbeCatching { powerStateReader() }
-      powerResult.onSuccess { power ->
+      powerResult.onSuccess { rawPower ->
+        val power = when (action) {
+          Intent.ACTION_POWER_DISCONNECTED -> rawPower.copy(
+            connection = PowerConnectionState.Disconnected,
+            chargeActivity = BatteryChargeActivity.Discharging,
+          )
+
+          Intent.ACTION_POWER_CONNECTED -> if (rawPower.connection == PowerConnectionState.Connected) {
+            rawPower
+          } else {
+            rawPower.copy(
+              connection = PowerConnectionState.Connected,
+              chargeActivity = BatteryChargeActivity.Charging,
+            )
+          }
+
+          else -> rawPower
+        }
         updateControllerState { current ->
           current.copy(
             diagnostics = current.diagnostics.copy(
               batteryPercent = power.batteryPercent,
-              isCharging = power.isCharging,
+              powerConnection = power.connection,
+              chargeActivity = power.chargeActivity,
               powerSaveMode = power.powerSaveMode,
             ),
           )
@@ -207,6 +222,8 @@ class AndroidGazeKeepController internal constructor(
       runCatching {
         val powerFilter = IntentFilter().apply {
           addAction(Intent.ACTION_BATTERY_CHANGED)
+          addAction(Intent.ACTION_POWER_CONNECTED)
+          addAction(Intent.ACTION_POWER_DISCONNECTED)
           addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
         }
         val packageFilter = IntentFilter().apply {
@@ -425,7 +442,8 @@ class AndroidGazeKeepController internal constructor(
         diagnostics = current.diagnostics.copy(
           cameraAvailability = cameraAvailability ?: current.diagnostics.cameraAvailability,
           batteryPercent = if (power != null) power.batteryPercent else current.diagnostics.batteryPercent,
-          isCharging = if (power != null) power.isCharging else current.diagnostics.isCharging,
+          powerConnection = power?.connection ?: current.diagnostics.powerConnection,
+          chargeActivity = power?.chargeActivity ?: current.diagnostics.chargeActivity,
           powerSaveMode = if (power != null) power.powerSaveMode else current.diagnostics.powerSaveMode,
         ),
       )
@@ -528,7 +546,8 @@ class AndroidGazeKeepController internal constructor(
         diagnostics = DiagnosticsSnapshot(
           cameraAvailability = cameraAvailability ?: current.diagnostics.cameraAvailability,
           batteryPercent = if (power != null) power.batteryPercent else current.diagnostics.batteryPercent,
-          isCharging = if (power != null) power.isCharging else current.diagnostics.isCharging,
+          powerConnection = power?.connection ?: current.diagnostics.powerConnection,
+          chargeActivity = power?.chargeActivity ?: current.diagnostics.chargeActivity,
           powerSaveMode = if (power != null) power.powerSaveMode else current.diagnostics.powerSaveMode,
         ),
       )
@@ -724,29 +743,6 @@ class AndroidGazeKeepController internal constructor(
 
   internal companion object {
     const val FOREGROUND_SELF_HEAL_COOLDOWN_MS = 5_000L
-
-    private fun readPowerStateSnapshot(context: Context): PowerStateSnapshot {
-      val batteryIntent = runCatching {
-        context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-      }.getOrNull()
-      val level = runCatching { batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) }.getOrNull() ?: -1
-      val scale = runCatching { batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) }.getOrNull() ?: -1
-      val batteryPercent = if (level >= 0 && scale > 0) (level * 100) / scale else null
-      val status = runCatching { batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) }.getOrNull() ?: -1
-      val isCharging = if (status == -1) {
-        null
-      } else {
-        status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
-      }
-      val powerSaveMode = runCatching {
-        context.getSystemService(PowerManager::class.java)?.isPowerSaveMode
-      }.getOrNull()
-      return PowerStateSnapshot(
-        batteryPercent = batteryPercent,
-        isCharging = isCharging,
-        powerSaveMode = powerSaveMode,
-      )
-    }
 
     // 进程级配置写入互斥与备份反馈：Activity 在 SAF 读写或旋转重建期间销毁时，后台传输不中断且新界面仍能展示结果。
     private val configMutationMutex = Mutex()

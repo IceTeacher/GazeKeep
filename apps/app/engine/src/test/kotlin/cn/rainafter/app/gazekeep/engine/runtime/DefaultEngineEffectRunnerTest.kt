@@ -11,6 +11,7 @@ import cn.rainafter.app.gazekeep.core.model.AppFilterMode
 import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.GazeConfig
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
 import cn.rainafter.app.gazekeep.core.model.Readiness
 import cn.rainafter.app.gazekeep.core.model.Sensitivity
 import cn.rainafter.app.gazekeep.core.policy.GateContext
@@ -62,6 +63,7 @@ class DefaultEngineEffectRunnerTest {
     onReleased: () -> Unit = {},
     onClearAlert: (cn.rainafter.app.gazekeep.core.engine.Alert) -> Unit = {},
     config: GazeConfig = GazeConfig(),
+    powerEpochProvider: () -> Long = { 0L },
   ) = DefaultEngineEffectRunner(
     parentScope = scope,
     config = config,
@@ -75,6 +77,7 @@ class DefaultEngineEffectRunnerTest {
     onRecord = {},
     onNotify = {},
     onClearAlert = onClearAlert,
+    powerEpochProvider = powerEpochProvider,
   )
 
   @Test
@@ -113,7 +116,15 @@ class DefaultEngineEffectRunnerTest {
       runner.run(EngineEffect.RunGates(deadline), events::add)
       assertEquals(
         listOf<EngineEvent>(
-          EngineEvent.GateResult(GateDecision.Skip(SkipReason.ScreenOff), "app", deadline, false, null, false),
+          EngineEvent.GateResult(
+            GateDecision.Skip(SkipReason.ScreenOff),
+            "app",
+            deadline,
+            PowerConnectionState.Disconnected,
+            0L,
+            null,
+            false,
+          ),
         ),
         events,
       )
@@ -142,7 +153,15 @@ class DefaultEngineEffectRunnerTest {
       assertEquals(1, sampled)
       assertEquals(
         listOf<EngineEvent>(
-          EngineEvent.GateResult(GateDecision.Skip(SkipReason.Pocket), "app", deadline, false, null, false),
+          EngineEvent.GateResult(
+            GateDecision.Skip(SkipReason.Pocket),
+            "app",
+            deadline,
+            PowerConnectionState.Disconnected,
+            0L,
+            null,
+            false,
+          ),
         ),
         events,
       )
@@ -158,7 +177,7 @@ class DefaultEngineEffectRunnerTest {
     val deadline = TimeoutDeadline(10_000L)
     val observedIncludeFaceDown = mutableListOf<Boolean>()
     val gate = object : GateProbe {
-      override suspend fun collect() = proceedingInput.copy(isCharging = true)
+      override suspend fun collect() = proceedingInput.copy(powerConnection = PowerConnectionState.Connected)
       override suspend fun withEnvironment(input: GateInput, includeFaceDown: Boolean): GateInput {
         observedIncludeFaceDown += includeFaceDown
         return input
@@ -181,8 +200,22 @@ class DefaultEngineEffectRunnerTest {
       assertEquals(listOf(false, true), observedIncludeFaceDown)
       assertEquals(
         listOf<EngineEvent>(
-          EngineEvent.GateResult(GateDecision.Proceed, "app", deadline, isCharging = true, powerSaveMode = false),
-          EngineEvent.GateResult(GateDecision.Proceed, "app", deadline, isCharging = true, powerSaveMode = false),
+          EngineEvent.GateResult(
+            GateDecision.Proceed,
+            "app",
+            deadline,
+            powerConnection = PowerConnectionState.Connected,
+            powerEpoch = 0L,
+            powerSaveMode = false,
+          ),
+          EngineEvent.GateResult(
+            GateDecision.Proceed,
+            "app",
+            deadline,
+            powerConnection = PowerConnectionState.Connected,
+            powerEpoch = 0L,
+            powerSaveMode = false,
+          ),
         ),
         events,
       )
@@ -360,13 +393,44 @@ class DefaultEngineEffectRunnerTest {
   }
 
   @Test
+  fun runGatesSnapshotsPowerEpochBeforeSuspendingForSensorWindow() = runBlocking {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    val deadline = TimeoutDeadline(10_000L, ExtendToken.Seq(9L))
+    var currentEpoch = 4L
+    val gate = object : GateProbe {
+      override suspend fun collect() = proceedingInput.copy(powerConnection = PowerConnectionState.Connected)
+      override suspend fun withEnvironment(input: GateInput, includeFaceDown: Boolean): GateInput {
+        // 模拟传感器短窗挂起期间拔电，代次递增。
+        currentEpoch = 5L
+        return input
+      }
+    }
+    val runner = runner(
+      scope = scope,
+      gate = gate,
+      config = GazeConfig(appFilterMode = AppFilterMode.All),
+      powerEpochProvider = { currentEpoch },
+    )
+    val events = mutableListOf<EngineEvent>()
+    try {
+      runner.run(EngineEffect.RunGates(deadline), events::add)
+      val gateEvent = assertIs<EngineEvent.GateResult>(events.single())
+      assertEquals(4L, gateEvent.powerEpoch)
+      assertEquals(PowerConnectionState.Connected, gateEvent.powerConnection)
+    } finally {
+      runner.close()
+      scope.cancel()
+    }
+  }
+
+  @Test
   fun forwardsBatteryPowerSaveAndCaptureTimingsIntoEvents() = runBlocking {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     val deadline = TimeoutDeadline(10_000L, ExtendToken.Seq(5L))
     val gate = object : GateProbe {
       override suspend fun collect() = proceedingInput.copy(
         batteryPercent = 27,
-        isCharging = false,
+        powerConnection = PowerConnectionState.Disconnected,
         powerSaveMode = true,
       )
     }
@@ -394,7 +458,7 @@ class DefaultEngineEffectRunnerTest {
       runner.run(EngineEffect.StartCapture(plan), events::add)
       val gateEvent = assertIs<EngineEvent.GateResult>(events[0])
       assertEquals(27, gateEvent.batteryPercent)
-      assertEquals(false, gateEvent.isCharging)
+      assertEquals(PowerConnectionState.Disconnected, gateEvent.powerConnection)
       assertEquals(true, gateEvent.powerSaveMode)
 
       val captureEvent = assertIs<EngineEvent.CaptureFinished>(events[1])

@@ -1,5 +1,7 @@
 package cn.rainafter.app.gazekeep.controller
 
+import android.content.Intent
+import android.os.BatteryManager
 import android.os.Looper
 import androidx.camera.core.ImageProxy
 import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryOutcome
@@ -12,8 +14,11 @@ import cn.rainafter.app.gazekeep.core.engine.DecisionRecord
 import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.BackendLock
+import cn.rainafter.app.gazekeep.core.model.BatteryChargeActivity
 import cn.rainafter.app.gazekeep.core.model.FrameVerdict
 import cn.rainafter.app.gazekeep.core.model.GazeConfig
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
+import cn.rainafter.app.gazekeep.core.model.PowerSnapshot
 import cn.rainafter.app.gazekeep.core.model.Readiness
 import cn.rainafter.app.gazekeep.core.model.Sensitivity
 import cn.rainafter.app.gazekeep.core.model.SetupStep
@@ -22,6 +27,7 @@ import cn.rainafter.app.gazekeep.engine.camera.CaptureOwnershipCoordinator
 import cn.rainafter.app.gazekeep.engine.camera.FrameSource
 import cn.rainafter.app.gazekeep.engine.classify.FrameClassifier
 import cn.rainafter.app.gazekeep.engine.config.ConfigStore
+import cn.rainafter.app.gazekeep.engine.gate.AndroidPowerStateReader
 import cn.rainafter.app.gazekeep.runtime.RuntimeStatusStore
 import cn.rainafter.app.gazekeep.selftest.SelfTestCoordinator
 import cn.rainafter.app.gazekeep.ui.contract.ControllerState
@@ -146,7 +152,14 @@ class AndroidGazeKeepControllerRecoveryTest {
       reconfigureAction = { reconfigureCalls++ },
       stopAction = {},
       cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
-      powerStateReader = { PowerStateSnapshot(batteryPercent = 80, isCharging = false, powerSaveMode = false) },
+      powerStateReader = {
+        PowerSnapshot(
+          batteryPercent = 80,
+          connection = PowerConnectionState.Disconnected,
+          chargeActivity = BatteryChargeActivity.Discharging,
+          powerSaveMode = false,
+        )
+      },
       retryRateLimitedBackends = { false },
       uptimeClock = { clock },
       attachSystemListeners = false,
@@ -196,7 +209,7 @@ class AndroidGazeKeepControllerRecoveryTest {
       reconfigureAction = { reconfigureCalls++ },
       stopAction = {},
       cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
-      powerStateReader = { PowerStateSnapshot() },
+      powerStateReader = { PowerSnapshot() },
       retryRateLimitedBackends = { false },
       uptimeClock = { 20_000L },
       attachSystemListeners = false,
@@ -222,7 +235,7 @@ class AndroidGazeKeepControllerRecoveryTest {
       reconfigureAction = { noCamCalls++ },
       stopAction = {},
       cameraAvailabilityProbe = { CameraAvailabilityStatus.Unknown },
-      powerStateReader = { PowerStateSnapshot() },
+      powerStateReader = { PowerSnapshot() },
       retryRateLimitedBackends = { false },
       uptimeClock = { 20_000L },
       attachSystemListeners = false,
@@ -257,7 +270,7 @@ class AndroidGazeKeepControllerRecoveryTest {
       reconfigureAction = {},
       stopAction = {},
       cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
-      powerStateReader = { PowerStateSnapshot() },
+      powerStateReader = { PowerSnapshot() },
       retryRateLimitedBackends = {
         retryCalls++
         true
@@ -306,7 +319,14 @@ class AndroidGazeKeepControllerRecoveryTest {
       reconfigureAction = {},
       stopAction = {},
       cameraAvailabilityProbe = { CameraAvailabilityStatus.Busy },
-      powerStateReader = { PowerStateSnapshot(batteryPercent = 42, isCharging = true, powerSaveMode = true) },
+      powerStateReader = {
+        PowerSnapshot(
+          batteryPercent = 42,
+          connection = PowerConnectionState.Connected,
+          chargeActivity = BatteryChargeActivity.Charging,
+          powerSaveMode = true,
+        )
+      },
       retryRateLimitedBackends = { false },
       uptimeClock = { 55_000L },
       attachSystemListeners = false,
@@ -371,7 +391,7 @@ class AndroidGazeKeepControllerRecoveryTest {
       reconfigureAction = {},
       stopAction = {},
       cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
-      powerStateReader = { PowerStateSnapshot() },
+      powerStateReader = { PowerSnapshot() },
       retryRateLimitedBackends = { false },
       uptimeClock = { 10_000L },
       attachSystemListeners = false,
@@ -423,7 +443,7 @@ class AndroidGazeKeepControllerRecoveryTest {
       reconfigureAction = {},
       stopAction = {},
       cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
-      powerStateReader = { PowerStateSnapshot() },
+      powerStateReader = { PowerSnapshot() },
       retryRateLimitedBackends = { false },
       uptimeClock = { 20_000L },
       attachSystemListeners = false,
@@ -484,7 +504,7 @@ class AndroidGazeKeepControllerRecoveryTest {
       reconfigureAction = {},
       stopAction = {},
       cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
-      powerStateReader = { PowerStateSnapshot() },
+      powerStateReader = { PowerSnapshot() },
       retryRateLimitedBackends = { false },
       uptimeClock = { 30_000L },
       attachSystemListeners = false,
@@ -509,7 +529,12 @@ class AndroidGazeKeepControllerRecoveryTest {
     val context = RuntimeEnvironment.getApplication()
     val store = createStore(enabled = true)
     var availability = CameraAvailabilityStatus.Busy
-    var power = PowerStateSnapshot(batteryPercent = 18, isCharging = false, powerSaveMode = true)
+    var power = PowerSnapshot(
+      batteryPercent = 18,
+      connection = PowerConnectionState.Disconnected,
+      chargeActivity = BatteryChargeActivity.Discharging,
+      powerSaveMode = true,
+    )
     val controller = AndroidGazeKeepController(
       context = context,
       store = store,
@@ -532,7 +557,12 @@ class AndroidGazeKeepControllerRecoveryTest {
       assertEquals(true, controller.state.value.diagnostics.powerSaveMode)
 
       availability = CameraAvailabilityStatus.Available
-      power = PowerStateSnapshot(batteryPercent = 19, isCharging = true, powerSaveMode = false)
+      power = PowerSnapshot(
+        batteryPercent = 19,
+        connection = PowerConnectionState.Connected,
+        chargeActivity = BatteryChargeActivity.Charging,
+        powerSaveMode = false,
+      )
       controller.refresh()
       awaitState(controller) {
         it.diagnostics.cameraAvailability == CameraAvailabilityStatus.Available &&
@@ -562,7 +592,7 @@ class AndroidGazeKeepControllerRecoveryTest {
       reconfigureAction = {},
       stopAction = {},
       cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
-      powerStateReader = { PowerStateSnapshot() },
+      powerStateReader = { PowerSnapshot() },
       retryRateLimitedBackends = { false },
       uptimeClock = { 50_000L },
       attachSystemListeners = false,
@@ -608,7 +638,7 @@ class AndroidGazeKeepControllerRecoveryTest {
       reconfigureAction = {},
       stopAction = {},
       cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
-      powerStateReader = { PowerStateSnapshot() },
+      powerStateReader = { PowerSnapshot() },
       retryRateLimitedBackends = { false },
       uptimeClock = { 55_000L },
       attachSystemListeners = false,
@@ -651,7 +681,7 @@ class AndroidGazeKeepControllerRecoveryTest {
       reconfigureAction = { reconfigureCalls++ },
       stopAction = {},
       cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
-      powerStateReader = { PowerStateSnapshot() },
+      powerStateReader = { PowerSnapshot() },
       retryRateLimitedBackends = {
         retryCalls++
         true
@@ -715,7 +745,14 @@ class AndroidGazeKeepControllerRecoveryTest {
       reconfigureAction = {},
       stopAction = { stopCalls++ },
       cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
-      powerStateReader = { PowerStateSnapshot(batteryPercent = 75, isCharging = false, powerSaveMode = false) },
+      powerStateReader = {
+        PowerSnapshot(
+          batteryPercent = 75,
+          connection = PowerConnectionState.Disconnected,
+          chargeActivity = BatteryChargeActivity.Discharging,
+          powerSaveMode = false,
+        )
+      },
       retryRateLimitedBackends = { false },
       uptimeClock = { 10_000L },
       attachSystemListeners = false,
@@ -768,7 +805,12 @@ class AndroidGazeKeepControllerRecoveryTest {
       },
       powerStateReader = {
         if (failPower) throw SecurityException("power probe exploded")
-        PowerStateSnapshot(batteryPercent = 82, isCharging = true, powerSaveMode = false)
+        PowerSnapshot(
+          batteryPercent = 82,
+          connection = PowerConnectionState.Connected,
+          chargeActivity = BatteryChargeActivity.Charging,
+          powerSaveMode = false,
+        )
       },
       retryRateLimitedBackends = { false },
       uptimeClock = { 15_000L },
@@ -828,7 +870,14 @@ class AndroidGazeKeepControllerRecoveryTest {
       reconfigureAction = {},
       stopAction = {},
       cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
-      powerStateReader = { PowerStateSnapshot(batteryPercent = 50, isCharging = false, powerSaveMode = false) },
+      powerStateReader = {
+        PowerSnapshot(
+          batteryPercent = 50,
+          connection = PowerConnectionState.Disconnected,
+          chargeActivity = BatteryChargeActivity.Discharging,
+          powerSaveMode = false,
+        )
+      },
       retryRateLimitedBackends = { false },
       uptimeClock = { 25_000L },
       attachSystemListeners = false,
@@ -866,7 +915,14 @@ class AndroidGazeKeepControllerRecoveryTest {
       reconfigureAction = {},
       stopAction = { stopCalls++ },
       cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
-      powerStateReader = { PowerStateSnapshot(batteryPercent = 70, isCharging = false, powerSaveMode = false) },
+      powerStateReader = {
+        PowerSnapshot(
+          batteryPercent = 70,
+          connection = PowerConnectionState.Disconnected,
+          chargeActivity = BatteryChargeActivity.Discharging,
+          powerSaveMode = false,
+        )
+      },
       retryRateLimitedBackends = { false },
       uptimeClock = { 30_000L },
       attachSystemListeners = false,
@@ -915,7 +971,12 @@ class AndroidGazeKeepControllerRecoveryTest {
       cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
       powerStateReader = {
         if (failPower) throw RuntimeException("battery service error")
-        PowerStateSnapshot(batteryPercent = 64, isCharging = true, powerSaveMode = false)
+        PowerSnapshot(
+          batteryPercent = 64,
+          connection = PowerConnectionState.Connected,
+          chargeActivity = BatteryChargeActivity.Charging,
+          powerSaveMode = false,
+        )
       },
       retryRateLimitedBackends = { false },
       uptimeClock = { 35_000L },
@@ -960,7 +1021,14 @@ class AndroidGazeKeepControllerRecoveryTest {
       reconfigureAction = { reconfigureCalls++ },
       stopAction = {},
       cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
-      powerStateReader = { PowerStateSnapshot(batteryPercent = 80, isCharging = false, powerSaveMode = false) },
+      powerStateReader = {
+        PowerSnapshot(
+          batteryPercent = 80,
+          connection = PowerConnectionState.Disconnected,
+          chargeActivity = BatteryChargeActivity.Discharging,
+          powerSaveMode = false,
+        )
+      },
       retryRateLimitedBackends = { false },
       uptimeClock = { 45_000L },
       attachSystemListeners = false,
@@ -1009,7 +1077,12 @@ class AndroidGazeKeepControllerRecoveryTest {
       },
       powerStateReader = {
         if (powerShouldFail) throw SecurityException("battery query failed")
-        PowerStateSnapshot(batteryPercent = 66, isCharging = true, powerSaveMode = false)
+        PowerSnapshot(
+          batteryPercent = 66,
+          connection = PowerConnectionState.Connected,
+          chargeActivity = BatteryChargeActivity.Charging,
+          powerSaveMode = false,
+        )
       },
       retryRateLimitedBackends = { false },
       uptimeClock = { 20_000L },
@@ -1033,6 +1106,84 @@ class AndroidGazeKeepControllerRecoveryTest {
           it.diagnostics.cameraAvailability == CameraAvailabilityStatus.Available
       }
       assertEquals(0, stopCalls)
+    } finally {
+      controller.close()
+    }
+  }
+
+  @Test
+  fun powerBroadcastUpdatesThreeStatePowerWithoutMutatingHistoricalDecisionRecord() {
+    RuntimeStatusStore.resetForTest()
+    val context = RuntimeEnvironment.getApplication()
+    val store = createStore(enabled = true)
+    // 80% 充电保护停充（plugged = AC, status = NOT_CHARGING）与 100% 拔线残留 FULL 走统一解析器。
+    var currentPower = AndroidPowerStateReader.parseValues(
+      level = 80,
+      scale = 100,
+      plugged = BatteryManager.BATTERY_PLUGGED_AC,
+      status = BatteryManager.BATTERY_STATUS_NOT_CHARGING,
+      powerSaveMode = false,
+    )
+    val controller = AndroidGazeKeepController(
+      context = context,
+      store = store,
+      ownership = CaptureOwnershipCoordinator(),
+      readinessReader = { readiness(cameraGranted = true, shizuku = Readiness.Ready) },
+      reconfigureAction = {},
+      stopAction = {},
+      cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
+      powerStateReader = { currentPower },
+      retryRateLimitedBackends = { false },
+      uptimeClock = { 70_000L },
+      attachSystemListeners = false,
+      syncIndicator = {},
+      selfTestFactory = fakeSelfTestFactory(store),
+    )
+    try {
+      awaitState(controller) { it.loaded }
+      RuntimeStatusStore.recordDecisionRecord(
+        DecisionRecord(
+          uptime = 65_000L,
+          foregroundPackage = "com.example.reader",
+          attention = Attention.Looking,
+          reason = DecisionReason.Extended,
+          backend = BackendId.Shizuku,
+          extended = true,
+          latencyMs = 120L,
+          batteryPercent = 80,
+          isCharging = true,
+          powerConnection = PowerConnectionState.Connected,
+        ),
+      )
+      controller.refresh()
+      awaitState(controller) {
+        it.diagnostics.powerConnection == PowerConnectionState.Connected &&
+          it.diagnostics.chargeActivity == BatteryChargeActivity.PausedOrFull &&
+          it.lastRecord?.powerConnection == PowerConnectionState.Connected
+      }
+
+      // 满电拔线且系统广播先于 sticky BATTERY_CHANGED 更新时，立即转为未接电，且历史 DecisionRecord 快照保持不变。
+      controller.handlePowerBroadcast(Intent.ACTION_POWER_DISCONNECTED)
+      awaitState(controller) {
+        it.diagnostics.powerConnection == PowerConnectionState.Disconnected &&
+          it.diagnostics.chargeActivity == BatteryChargeActivity.Discharging
+      }
+      assertEquals(PowerConnectionState.Connected, controller.state.value.lastRecord?.powerConnection)
+      assertEquals(true, controller.state.value.lastRecord?.isCharging)
+
+      // 100% 拔线残留 FULL（plugged = 0, status = FULL）严格保持未接电。
+      currentPower = AndroidPowerStateReader.parseValues(
+        level = 100,
+        scale = 100,
+        plugged = 0,
+        status = BatteryManager.BATTERY_STATUS_FULL,
+        powerSaveMode = false,
+      )
+      controller.refresh()
+      awaitState(controller) {
+        it.diagnostics.batteryPercent == 100 &&
+          it.diagnostics.powerConnection == PowerConnectionState.Disconnected
+      }
     } finally {
       controller.close()
     }

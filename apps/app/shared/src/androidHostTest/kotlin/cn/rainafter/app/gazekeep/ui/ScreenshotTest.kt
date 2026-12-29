@@ -12,6 +12,8 @@ import cn.rainafter.app.gazekeep.core.engine.DecisionReason
 import cn.rainafter.app.gazekeep.core.engine.DecisionRecord
 import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
+import cn.rainafter.app.gazekeep.core.model.BatteryChargeActivity
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
 import cn.rainafter.app.gazekeep.core.model.Readiness
 import cn.rainafter.app.gazekeep.core.model.SetupStep
 import cn.rainafter.app.gazekeep.ui.contract.AppListLoadState
@@ -146,7 +148,8 @@ class ScreenshotTest {
     diagnostics = DiagnosticsSnapshot(
       cameraAvailability = CameraAvailabilityStatus.Available,
       batteryPercent = 86,
-      isCharging = false,
+      powerConnection = PowerConnectionState.Disconnected,
+      chargeActivity = BatteryChargeActivity.Discharging,
       powerSaveMode = false,
     ),
     lastRecord = DecisionRecord(

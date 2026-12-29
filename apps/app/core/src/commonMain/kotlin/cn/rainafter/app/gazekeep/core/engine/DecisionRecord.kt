@@ -5,6 +5,7 @@ import cn.rainafter.app.gazekeep.core.diagnostic.DiagnosticReason
 import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.FrameVerdict
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
 import cn.rainafter.app.gazekeep.core.policy.SkipReason
 
 enum class Alert { BackendUnavailable, CameraPermissionLost, CameraUnavailable, BackendFailed }
@@ -59,6 +60,7 @@ data class DecisionRecord(
   val retriedFastFallback: Boolean = false,
   val batteryPercent: Int? = null,
   val isCharging: Boolean? = null,
+  val powerConnection: PowerConnectionState? = null,
   val powerSaveMode: Boolean? = null,
   val inMaxHoldLimit: Boolean = false,
 )

@@ -7,8 +7,11 @@ import cn.rainafter.app.gazekeep.core.engine.DecisionRecord
 import cn.rainafter.app.gazekeep.core.engine.LastOutcome
 import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
+import cn.rainafter.app.gazekeep.core.model.BatteryChargeActivity
 import cn.rainafter.app.gazekeep.core.model.GazeConfig
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
 import cn.rainafter.app.gazekeep.core.model.Readiness
+import cn.rainafter.app.gazekeep.core.model.toLegacyBoolean
 
 enum class AppListLoadState { NotLoaded, Loading, Loaded, Failed }
 
@@ -61,9 +64,13 @@ data class SystemInfo(
 data class DiagnosticsSnapshot(
   val cameraAvailability: CameraAvailabilityStatus = CameraAvailabilityStatus.Unknown,
   val batteryPercent: Int? = null,
-  val isCharging: Boolean? = null,
+  val powerConnection: PowerConnectionState = PowerConnectionState.Unknown,
+  val chargeActivity: BatteryChargeActivity = BatteryChargeActivity.Unknown,
   val powerSaveMode: Boolean? = null,
-)
+) {
+  val isCharging: Boolean?
+    get() = powerConnection.toLegacyBoolean()
+}
 
 data class ControllerState(
   val loaded: Boolean = false,

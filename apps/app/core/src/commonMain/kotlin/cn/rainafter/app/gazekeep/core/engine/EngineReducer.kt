@@ -8,6 +8,8 @@ import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.FrameVerdict
 import cn.rainafter.app.gazekeep.core.model.GazeConfig
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
+import cn.rainafter.app.gazekeep.core.model.toLegacyBoolean
 import cn.rainafter.app.gazekeep.core.policy.GateDecision
 import cn.rainafter.app.gazekeep.core.policy.LeadBackoff
 import cn.rainafter.app.gazekeep.core.policy.SkipReason
@@ -43,17 +45,26 @@ object EngineReducer {
       Transition(snapshot)
     }
 
-    is EngineEvent.HoldLimitReached -> if (!isHoldLimitExempt(snapshot.config, snapshot.context) &&
-      snapshot.context.holdStartUptime == event.startUptime
-    ) {
-      maxHold(snapshot, now)
-    } else {
-      Transition(snapshot)
+    is EngineEvent.HoldLimitReached -> when {
+      snapshot.state is EngineState.ScreenOff -> Transition(snapshot)
+
+      snapshot.state is EngineState.Disabled -> if (!isHoldLimitExempt(snapshot.config, snapshot.context) &&
+        snapshot.context.holdStartUptime == event.startUptime
+      ) {
+        Transition(snapshot.copy(context = snapshot.context.copy(forcedYieldPending = true)))
+      } else {
+        Transition(snapshot)
+      }
+
+      !isHoldLimitExempt(snapshot.config, snapshot.context) &&
+        snapshot.context.holdStartUptime == event.startUptime -> maxHold(snapshot, now)
+
+      else -> Transition(snapshot)
     }
 
     is EngineEvent.UserActivity -> userActivity(snapshot, event.uptime)
 
-    is EngineEvent.ChargingChanged -> chargingChanged(snapshot, event.isCharging)
+    is EngineEvent.ChargingChanged -> chargingChanged(snapshot, event.connection, event.powerEpoch)
 
     is EngineEvent.GateResult -> if (event.deadline != null &&
       (snapshot.state as? EngineState.Gating)?.deadline != event.deadline
@@ -62,10 +73,18 @@ object EngineReducer {
     } else if (snapshot.state !is EngineState.Gating) {
       Transition(snapshot)
     } else {
+      val acceptPower = event.powerConnection != null && event.powerEpoch >= snapshot.context.powerEpoch
+      val nextPowerConnection = if (acceptPower) event.powerConnection else snapshot.context.powerConnection
+      val nextPowerEpoch = if (acceptPower) {
+        maxOf(snapshot.context.powerEpoch, event.powerEpoch)
+      } else {
+        snapshot.context.powerEpoch
+      }
       val synced = snapshot.copy(
         context = snapshot.context.copy(
           foregroundPackage = event.foregroundPackage,
-          isCharging = event.isCharging ?: snapshot.context.isCharging,
+          powerConnection = nextPowerConnection,
+          powerEpoch = nextPowerEpoch,
           batteryPercent = event.batteryPercent ?: snapshot.context.batteryPercent,
           powerSaveMode = event.powerSaveMode ?: snapshot.context.powerSaveMode,
         ),
@@ -170,7 +189,8 @@ object EngineReducer {
       state = EngineState.ScreenOff,
       context = EngineContext(
         darkUnknownStreak = snapshot.context.darkUnknownStreak,
-        isCharging = snapshot.context.isCharging,
+        powerConnection = snapshot.context.powerConnection,
+        powerEpoch = snapshot.context.powerEpoch,
         batteryPercent = snapshot.context.batteryPercent,
         powerSaveMode = snapshot.context.powerSaveMode,
       ),
@@ -266,7 +286,13 @@ object EngineReducer {
     if (snapshot.state is EngineState.ScreenOff || snapshot.state is EngineState.Disabled) {
       return Transition(
         snapshot.copy(
-          context = snapshot.context.copy(lastExternalActivityUptime = uptime, holdStartUptime = null),
+          context = snapshot.context.copy(
+            lastExternalActivityUptime = uptime,
+            holdStartUptime = null,
+            skippedScreenOffAtUptime = null,
+            lookingStreak = 0,
+            forcedYieldPending = false,
+          ),
         ),
       )
     }
@@ -558,13 +584,23 @@ object EngineReducer {
     }
   }
 
-  private fun chargingChanged(snapshot: EngineSnapshot, isCharging: Boolean): Transition {
-    val updated = snapshot.copy(context = snapshot.context.copy(isCharging = isCharging))
+  private fun chargingChanged(
+    snapshot: EngineSnapshot,
+    connection: PowerConnectionState,
+    powerEpoch: Long,
+  ): Transition {
+    if (powerEpoch < snapshot.context.powerEpoch) return Transition(snapshot)
+    val updated = snapshot.copy(
+      context = snapshot.context.copy(
+        powerConnection = connection,
+        powerEpoch = powerEpoch,
+      ),
+    )
     return clearHoldLimitIfExempt(updated)
   }
 
-  private fun isHoldLimitExempt(config: GazeConfig, context: EngineContext): Boolean =
-    config.maxHoldMinutes <= 0 || (config.unlimitedHoldWhileCharging && context.isCharging)
+  private fun isHoldLimitExempt(config: GazeConfig, context: EngineContext): Boolean = config.maxHoldMinutes <= 0 ||
+    (config.unlimitedHoldWhileCharging && context.powerConnection == PowerConnectionState.Connected)
 
   private fun clearHoldLimitIfExempt(snapshot: EngineSnapshot): Transition {
     if (!isHoldLimitExempt(snapshot.config, snapshot.context)) return Transition(snapshot)
@@ -674,7 +710,8 @@ object EngineReducer {
     inferenceMs = inferenceMs,
     retriedFastFallback = retriedFastFallback,
     batteryPercent = context.batteryPercent,
-    isCharging = context.isCharging,
+    isCharging = context.powerConnection.toLegacyBoolean(),
+    powerConnection = context.powerConnection,
     powerSaveMode = context.powerSaveMode,
     inMaxHoldLimit = inMaxHoldLimit,
   )

@@ -2,11 +2,9 @@ package cn.rainafter.app.gazekeep.engine.gate
 
 import android.app.KeyguardManager
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.media.AudioManager
-import android.os.BatteryManager
 import android.os.PowerManager
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
 import cn.rainafter.app.gazekeep.core.policy.GateInput
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -33,7 +31,7 @@ class AndroidGateProbe(private val context: Context, private val foreground: For
   private val audio = context.getSystemService(AudioManager::class.java)
 
   override suspend fun collect(): GateInput = withContext(Dispatchers.Default) {
-    val battery = readBatteryState(context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)))
+    val powerState = AndroidPowerStateReader.read(context)
     GateInput(
       interactive = power?.isInteractive == true,
       keyguardLocked = keyguard?.isKeyguardLocked == true,
@@ -43,34 +41,15 @@ class AndroidGateProbe(private val context: Context, private val foreground: For
       proximityNear = null,
       lux = null,
       faceDown = null,
-      powerSaveMode = power?.isPowerSaveMode == true,
-      batteryPercent = battery.percent,
-      isCharging = battery.charging,
+      powerSaveMode = powerState.powerSaveMode == true,
+      batteryPercent = powerState.batteryPercent,
+      powerConnection = powerState.connection,
     )
   }
 
-  internal data class BatteryState(val percent: Int?, val charging: Boolean)
-
   companion object {
-    internal fun readBatteryState(intent: Intent?): BatteryState {
-      if (intent == null) return BatteryState(percent = null, charging = false)
-      return parseBatteryState(
-        level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1),
-        scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1),
-        plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0),
-        status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1),
-      )
-    }
-
-    fun currentChargingState(context: Context): Boolean =
-      readBatteryState(context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))).charging
-
-    internal fun parseBatteryState(level: Int, scale: Int, plugged: Int, status: Int): BatteryState {
-      val percent = if (level >= 0 && scale > 0) ((level * 100) / scale).coerceIn(0, 100) else null
-      // 不单独把 BATTERY_STATUS_FULL 判为充电中，避免 100% 拔线瞬态残留 FULL 导致误豁免。
-      val charging = plugged != 0 || status == BatteryManager.BATTERY_STATUS_CHARGING
-      return BatteryState(percent = percent, charging = charging)
-    }
+    fun currentPowerConnection(context: Context): PowerConnectionState =
+      AndroidPowerStateReader.read(context).connection
   }
 
   override suspend fun withEnvironment(input: GateInput, includeFaceDown: Boolean): GateInput {
