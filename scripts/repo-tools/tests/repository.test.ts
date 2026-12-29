@@ -201,6 +201,9 @@ describe("仓库文档与架构守卫", { concurrency: 4 }, () => {
       'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log() {\n  val message = "result=${Log.d("Tag", "template-ungated")}"\n}\n',
       'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log() {\n  val message = """result=${Log.d("Tag", "raw-template-ungated")}"""\n}\n',
       'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log() {\n  val message = "nested=${run { Log.d("Tag", "nested-template-ungated") }}"\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log() {\n  Log.`e`("Tag", "backtick-method")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log() {\n  `Log`.`d`("Tag", "backtick-ungated")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log.`d`\nfun log() {\n  d("Tag", "backtick-member-import")\n}\n',
     ];
     for (const sample of bypassCases) {
       f.write("apps/app/android/src/main/kotlin/cn/rainafter/app/gazekeep/runtime/BackendSession.kt", sample);

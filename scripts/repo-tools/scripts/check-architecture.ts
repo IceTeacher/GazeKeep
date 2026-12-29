@@ -178,6 +178,12 @@ function stripKotlinCommentsAndStrings(content: string): string {
         }
         continue;
       }
+      if (ch === "`") {
+        // 规范化 Kotlin 反引号包裹的标识符（如 Log.`e` / `Log`.`d`），防止借反引号绕过守卫。
+        out.push(" ");
+        i++;
+        continue;
+      }
       if (stopOnCloseBrace) {
         if (ch === "{") braceDepth++;
         else if (ch === "}") {
