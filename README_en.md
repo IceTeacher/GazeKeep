@@ -41,7 +41,7 @@ Plenty of still-useful older phones, budget phones, spare tablets, and devices r
 - **Never stays awake blindly**: In low light, with a turned head, when it could not tell ("Could not tell this time"), with multiple faces in view, or when the camera is in use by the system camera or a barcode scanner, GazeKeep steps aside and lets the screen turn off. It also has a single-session maximum keep-awake time (30 minutes by default, customizable or unlimited); when the limit is reached it releases keep-awake so the screen turns off once.
 - **Power-conscious gating**: Before opening the camera it runs a round of cheap checks and skips immediately if the screen is off or locked, the app is out of scope, a call is in progress, or the camera is busy. Only after these pass does it briefly read the proximity, light, and accelerometer sensors to detect a pocket, a face-down phone, or sustained darkness. Sensors are released right after reading instead of being monitored while the screen is on.
 - **Three backends for different device setups**: **LSPosed** (system framework integration), **Shizuku** (ADB / wireless debugging authorization, no root), and **Accessibility** (no setup barrier). Backends can be picked automatically by priority or locked manually.
-- **Selected / excluded app scope & guided self-test**: By default it only works in apps you select, such as readers and browsers, instead of firing everywhere; or switch to "All except excluded apps" and exclude only video, camera, or navigation apps that do not need it. A two-step camera self-test wizard and a clean settings page let you tune the detection lead time and sensitivity and turn on local diagnostic logs when needed.
+- **Flexible app scope & full-screen unified setup**: Fresh installs default to "All apps" (with the main toggle off and camera apps always skipped) so you can get started without picking apps first, while upgrades preserve existing whitelist/blacklist preferences. The full-screen four-stage setup wizard never opens the camera upon granting permission; after tapping "Start check", a circular guided preview appears only for that bounded two-stage session and closes immediately upon pass, cancel, leave, or screen-off, followed by an optional on-page live keep-awake test.
 
 ## Screenshots
 
@@ -72,10 +72,10 @@ All packages share the same version code and can be installed over one another.
 
 ### Four-Step Setup
 
-1. **Install and grant permissions**: Install the APK for your architecture and grant the camera permission. On Android 13 and later, also allow notifications so you are alerted when a backend disconnects or the service fails.
-2. **Two-step camera self-test**: Open "Camera self-test" in the app. Look at the screen to pass step 1 ("Looking at the screen"), then turn your head or look away to pass step 2 ("Not looking at the screen"). "Could not tell this time" does not count as a pass.
-3. **Configure the app scope**: Keep the default "Selected apps only" and select the reading, browsing, or cooking apps where you want it, or switch to "All except excluded apps" and select apps that should never stay awake. The two lists are stored separately, so switching does not overwrite either one.
-4. **Confirm a backend and enable**: On the home page, make sure at least one backend is ready and turn on the main switch. Then set the system screen timeout to 15 or 30 seconds and enjoy a screen that stays on while you look at it.
+1. **Install and start setup**: Install the APK for your architecture, open the unified setup guide from the Home prompt or "Settings → Setup guide", tap "Start setup", and grant camera permission (granting never opens the camera automatically). On Android 13 and later, also allow notifications so you are alerted when a working mode disconnects or the service fails.
+2. **Automatic two-stage camera check**: Tap "Start check" once—look at the screen as usual, then turn your head away when prompted. Both stages finish automatically and immediately release the camera; "Could not tell this time" or a busy camera never counts as a pass.
+3. **Prepare a backend and verify**: Prepare any backend (LSPosed / Shizuku / Accessibility) as guided, then tap "Enable and verify" to confirm one real keep-awake receipt on the same page, or enable now and verify later in everyday apps.
+4. **Adjust app scope & timeout as needed**: Fresh installs default to "All apps" (camera apps are still skipped), or switch to whitelist/blacklist mode in Settings. Set your system screen timeout to 15 or 30 seconds to enjoy gaze-aware keep-awake.
 
 ### Background Survival & Common Pitfalls
 
@@ -141,7 +141,7 @@ Last touch
 | Sensitivity                 | Standard: forward, eyes open | Standard requires facing forward with eyes open; switch to Relaxed if reflective glasses make eye detection unstable |
 | Maximum keep-awake time     | 30 min                       | Keep it as a safeguard if you fall asleep or forget the phone; it can be customized or set to unlimited              |
 | Ignore limit while charging | Off                          | Enable for long plugged-in desktop reading; unplugging immediately restores the cap and looking away still sleeps    |
-| App scope                   | Whitelist only               | Best battery life by checking only selected apps; choose "All apps" for global use (camera apps still skipped)       |
+| App scope                   | All apps (fresh install)     | Ready out of the box (camera apps still skipped); switch to "Whitelist only" to limit checks to selected apps        |
 | Pause on Battery Saver      | On                           | Automatically yields camera and keep-awake while system Battery Saver is active                                      |
 | Low battery threshold       | 15% or below                 | Pauses keep-awake while unplugged at or below the threshold; resumes automatically when charging                     |
 | Pause when face down        | On                           | Keep on for normal use; turn off in sufficient light if you often read lying flat holding the phone overhead         |
@@ -156,7 +156,7 @@ Last touch
 - **No network capability**: The only system permissions requested are camera, foreground service (including the camera type), notifications, and start at boot, plus the permission needed for Shizuku authorization. `INTERNET` and `ACCESS_NETWORK_STATE` are explicitly removed at build time, so even if a dependency declares network access, it is stripped.
 - **Stays away from your files and private data**: No storage/photos, installed package queries (`QUERY_ALL_PACKAGES`), or overlay permissions. Sampled frames are judged in memory only and released right after use; no files or caches are written.
 - **No third-party SDKs**: No analytics, advertising, or crash reporting SDKs.
-- **The only preview**: The camera picture appears only on the self-test wizard you open yourself, and is released as soon as you leave it.
+- **Bounded setup preview & immediate release**: Normal background operation never opens any camera preview. The setup wizard displays a circular guided preview only during the bounded session started by tapping "Start check", and immediately unbinds the preview and releases the camera on pass, cancel, leaving the screen, or screen-off.
 - **Logs record results only**: Diagnostic logs are off by default and record only the time, foreground app package name, decision, skip reason, backend, and duration—never images, face positions, angles, or probabilities.
 
 See [Privacy & Security](docs/product.md) for the full boundaries.
@@ -178,7 +178,7 @@ Main dependencies: Kotlin, Compose Multiplatform, [miuix](https://github.com/com
 
 ## Current Status
 
-- On-device detection, the three backends, gating, the UI, settings, and the two-step self-test are all implemented, and signed APKs are published on [GitHub Releases](https://github.com/IceTeacher/GazeKeep/releases).
+- On-device detection, the three backends, gating, the UI, settings, diagnostics, and the full-screen unified setup wizard are all implemented, and signed APKs are published on [GitHub Releases](https://github.com/IceTeacher/GazeKeep/releases).
 - Real-device testing has so far focused on the Xiaomi 12 Pro (HyperOS 2 / Android 14); camera, sensor, background-restriction, and permission edge cases on other ROMs and Android versions still need testing. Known gaps and test records are in the [task list](docs/plans/todo.md).
 
 ## Feedback & Contributing
