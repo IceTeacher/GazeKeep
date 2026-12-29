@@ -42,103 +42,159 @@ const DEBUG_LOG_ALLOWED_FILES = new Set([
   "apps/app/android/src/main/kotlin/cn/rainafter/app/gazekeep/runtime/BackendSession.kt",
   "apps/app/engine/src/main/kotlin/cn/rainafter/app/gazekeep/engine/runtime/DefaultEngineEffectRunner.kt",
 ]);
-const ANDROID_LOG_USAGE = /\bandroid\s*\.\s*util\s*\.\s*Log\b|\bLog\s*\.\s*(?:v|d|i|w|e|wtf)\s*\(/;
+const ANDROID_LOG_USAGE = /\bandroid\s*\.\s*util\s*\.\s*Log\b|\bLog\s*\.\s*(?:v|d|i|w|e|wtf|println)\s*\(/;
 const ANDROID_LOG_ALIAS = /\bimport\s+android\s*\.\s*util\s*\.\s*Log\s+as\b/;
 const ANDROID_LOG_MEMBER_IMPORT = /\bimport\s+android\s*\.\s*util\s*\.\s*Log\s*\.\s*(?:\*|[A-Za-z_]\w*)/;
 const ANDROID_LOG_REF = /\b(?:android\s*\.\s*util\s*\.\s*)?Log\s*::/;
-const NON_DEBUG_LOG_CALL = /\bLog\s*\.\s*(?:v|i|w|e|wtf)\s*\(/;
+const NON_DEBUG_LOG_CALL = /\bLog\s*\.\s*(?!d\b)[A-Za-z_]\w*\s*\(/;
 
-/** 剥离 Kotlin 注释与字符串字面量，保持换行符数量不变以确保行号精确。 */
+/** 剥离 Kotlin 注释与字符串字面量文本，保留 `${...}` 模板内可执行代码及换行符数以保持行号精确。 */
 function stripKotlinCommentsAndStrings(content: string): string {
   const out: string[] = [];
   let i = 0;
-  while (i < content.length) {
-    const ch = content[i];
-    const next = content[i + 1];
-    if (ch === "/" && next === "/") {
-      out.push(" ", " ");
-      i += 2;
-      while (i < content.length && content[i] !== "\n") {
-        out.push(" ");
-        i++;
-      }
-      continue;
-    }
-    if (ch === "/" && next === "*") {
-      let depth = 1;
-      out.push(" ", " ");
-      i += 2;
-      while (i < content.length && depth > 0) {
-        if (content[i] === "/" && content[i + 1] === "*") {
-          depth++;
-          out.push(" ", " ");
-          i += 2;
-        } else if (content[i] === "*" && content[i + 1] === "/") {
-          depth--;
-          out.push(" ", " ");
-          i += 2;
-        } else {
-          out.push(content[i] === "\n" ? "\n" : " ");
-          i++;
-        }
-      }
-      continue;
-    }
-    if (ch === '"' && next === '"' && content[i + 2] === '"') {
+
+  function matchesInterpolation(dollarCount: number): boolean {
+    if (i + dollarCount >= content.length || content[i + dollarCount] !== "{") return false;
+    for (let k = 0; k < dollarCount; k++) if (content[i + k] !== "$") return false;
+    return true;
+  }
+
+  function stripStringTemplate(raw: boolean, dollarCount: number) {
+    if (raw) {
       out.push('"', '"', '"');
       i += 3;
       while (i < content.length) {
         if (content[i] === '"' && content[i + 1] === '"' && content[i + 2] === '"') {
+          let quoteRun = 0;
+          while (content[i + quoteRun] === '"') quoteRun++;
+          for (let q = 0; q < quoteRun - 3; q++) out.push(" ");
           out.push('"', '"', '"');
-          i += 3;
-          break;
+          i += quoteRun;
+          return;
         }
-        out.push(content[i] === "\n" ? "\n" : " ");
-        i++;
-      }
-      continue;
-    }
-    if (ch === '"') {
-      out.push('"');
-      i++;
-      while (i < content.length) {
-        if (content[i] === "\\" && i + 1 < content.length) {
-          out.push(" ", content[i + 1] === "\n" ? "\n" : " ");
-          i += 2;
+        if (matchesInterpolation(dollarCount)) {
+          for (let k = 0; k < dollarCount; k++) out.push(" ");
+          out.push("(");
+          i += dollarCount + 1;
+          stripCode(true);
           continue;
         }
-        if (content[i] === '"') {
-          out.push('"');
-          i++;
-          break;
-        }
         out.push(content[i] === "\n" ? "\n" : " ");
         i++;
       }
-      continue;
+      return;
     }
-    if (ch === "'") {
-      out.push("'");
-      i++;
-      while (i < content.length) {
-        if (content[i] === "\\" && i + 1 < content.length) {
-          out.push(" ", " ");
-          i += 2;
-          continue;
-        }
-        if (content[i] === "'") {
-          out.push("'");
-          i++;
-          break;
-        }
-        out.push(content[i] === "\n" ? "\n" : " ");
-        i++;
-      }
-      continue;
-    }
-    out.push(ch);
+    out.push('"');
     i++;
+    while (i < content.length) {
+      if (content[i] === "\\" && i + 1 < content.length) {
+        out.push(" ", content[i + 1] === "\n" ? "\n" : " ");
+        i += 2;
+        continue;
+      }
+      if (content[i] === '"') {
+        out.push('"');
+        i++;
+        return;
+      }
+      if (matchesInterpolation(dollarCount)) {
+        for (let k = 0; k < dollarCount; k++) out.push(" ");
+        out.push("(");
+        i += dollarCount + 1;
+        stripCode(true);
+        continue;
+      }
+      out.push(content[i] === "\n" ? "\n" : " ");
+      i++;
+    }
   }
+
+  function stripCode(stopOnCloseBrace: boolean) {
+    let braceDepth = 0;
+    while (i < content.length) {
+      const ch = content[i];
+      const next = content[i + 1];
+      if (ch === "/" && next === "/") {
+        out.push(" ", " ");
+        i += 2;
+        while (i < content.length && content[i] !== "\n") {
+          out.push(" ");
+          i++;
+        }
+        continue;
+      }
+      if (ch === "/" && next === "*") {
+        let depth = 1;
+        out.push(" ", " ");
+        i += 2;
+        while (i < content.length && depth > 0) {
+          if (content[i] === "/" && content[i + 1] === "*") {
+            depth++;
+            out.push(" ", " ");
+            i += 2;
+          } else if (content[i] === "*" && content[i + 1] === "/") {
+            depth--;
+            out.push(" ", " ");
+            i += 2;
+          } else {
+            out.push(content[i] === "\n" ? "\n" : " ");
+            i++;
+          }
+        }
+        continue;
+      }
+      if (ch === "$") {
+        let dollars = 0;
+        while (content[i + dollars] === "$") dollars++;
+        if (content[i + dollars] === '"') {
+          for (let k = 0; k < dollars; k++) out.push(" ");
+          i += dollars;
+          const isRaw = content[i + 1] === '"' && content[i + 2] === '"';
+          stripStringTemplate(isRaw, dollars);
+          continue;
+        }
+      }
+      if (ch === '"') {
+        const isRaw = next === '"' && content[i + 2] === '"';
+        stripStringTemplate(isRaw, 1);
+        continue;
+      }
+      if (ch === "'") {
+        out.push("'");
+        i++;
+        while (i < content.length) {
+          if (content[i] === "\\" && i + 1 < content.length) {
+            out.push(" ", " ");
+            i += 2;
+            continue;
+          }
+          if (content[i] === "'") {
+            out.push("'");
+            i++;
+            break;
+          }
+          out.push(content[i] === "\n" ? "\n" : " ");
+          i++;
+        }
+        continue;
+      }
+      if (stopOnCloseBrace) {
+        if (ch === "{") braceDepth++;
+        else if (ch === "}") {
+          if (braceDepth === 0) {
+            out.push(")");
+            i++;
+            return;
+          }
+          braceDepth--;
+        }
+      }
+      out.push(ch);
+      i++;
+    }
+  }
+
+  stripCode(false);
   return out.join("");
 }
 

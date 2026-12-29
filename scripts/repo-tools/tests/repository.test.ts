@@ -197,6 +197,10 @@ describe("仓库文档与架构守卫", { concurrency: 4 }, () => {
       'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) {\n  if (debugLogEnabled && Log.d("Tag", "in-cond") > 0) {}\n}\n',
       'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log.d\nfun log() {\n  d("Tag", "direct-member-import")\n}\n',
       'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log.*\nfun log() {\n  d("Tag", "wildcard-member-import")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) {\n  if (debugLogEnabled) Log.println(Log.ERROR, "Tag", "println-banned")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log() {\n  val message = "result=${Log.d("Tag", "template-ungated")}"\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log() {\n  val message = """result=${Log.d("Tag", "raw-template-ungated")}"""\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log() {\n  val message = "nested=${run { Log.d("Tag", "nested-template-ungated") }}"\n}\n',
     ];
     for (const sample of bypassCases) {
       f.write("apps/app/android/src/main/kotlin/cn/rainafter/app/gazekeep/runtime/BackendSession.kt", sample);
@@ -211,11 +215,14 @@ describe("仓库文档与架构守卫", { concurrency: 4 }, () => {
         "package cn.rainafter.app.gazekeep.runtime",
         "import android.util.Log",
         "fun log(config: Config, extra: Boolean) {",
+        '  val literalText = "Log.d(\\"Tag\\", \\"not-a-call\\")"',
+        '  val escapedTemplate = "\\${Log.d(\\"Tag\\", \\"escaped\\")}"',
         '  if (config.debugLogEnabled) Log.d("Tag", "single-line")',
         "  if (config.debugLogEnabled && extra) {",
         '    val msg = "multi-line"',
         '    Log.d("Tag", msg)',
         '    if (Log.d("Tag", "outer-gated-cond") > 0) {}',
+        '    val gatedTpl = "ok=${Log.d("Tag", "gated-tpl")}"',
         "  }",
         "}",
         "",
