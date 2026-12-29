@@ -71,6 +71,7 @@ class DecisionLogStore(
       record.inferenceMs?.let { add("inferMs=$it") }
       add("retryFallback=${record.retriedFastFallback}")
       record.batteryPercent?.let { add("battery=$it") }
+      record.powerConnection?.let { add("power=$it") }
       record.isCharging?.let { add("charging=$it") }
       record.powerSaveMode?.let { add("powerSave=$it") }
       add("maxHold=${record.inMaxHoldLimit}")

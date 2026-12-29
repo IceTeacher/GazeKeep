@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.database.ContentObserver
-import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -20,10 +19,13 @@ import cn.rainafter.app.gazekeep.core.backend.BackendRecoveryState
 import cn.rainafter.app.gazekeep.core.diagnostic.CameraAvailabilityStatus
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.BackendLock
+import cn.rainafter.app.gazekeep.core.model.BatteryChargeActivity
 import cn.rainafter.app.gazekeep.core.model.ConfigBackupCodec
 import cn.rainafter.app.gazekeep.core.model.ConfigExportResult
 import cn.rainafter.app.gazekeep.core.model.ConfigImportResult
 import cn.rainafter.app.gazekeep.core.model.GazeConfig
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
+import cn.rainafter.app.gazekeep.core.model.PowerSnapshot
 import cn.rainafter.app.gazekeep.core.model.Readiness
 import cn.rainafter.app.gazekeep.core.policy.EnableRequirement
 import cn.rainafter.app.gazekeep.core.policy.enableRequirement
@@ -31,10 +33,12 @@ import cn.rainafter.app.gazekeep.core.policy.shouldSyncHideCameraIndicator
 import cn.rainafter.app.gazekeep.engine.camera.CaptureOwnershipCoordinator
 import cn.rainafter.app.gazekeep.engine.config.ConfigStore
 import cn.rainafter.app.gazekeep.engine.config.StoredSettings
+import cn.rainafter.app.gazekeep.engine.gate.AndroidPowerStateReader
 import cn.rainafter.app.gazekeep.engine.gate.CameraAvailabilityProbe
 import cn.rainafter.app.gazekeep.notification.DecisionLogs
 import cn.rainafter.app.gazekeep.runtime.RuntimeStatusStore
 import cn.rainafter.app.gazekeep.runtime.ServiceActivation
+import cn.rainafter.app.gazekeep.selftest.LiveVerifyCoordinator
 import cn.rainafter.app.gazekeep.selftest.SelfTestCoordinator
 import cn.rainafter.app.gazekeep.service.GazeQuickTileService
 import cn.rainafter.app.gazekeep.ui.contract.ConfigBackupFeedback
@@ -45,6 +49,7 @@ import cn.rainafter.app.gazekeep.ui.contract.ControllerState
 import cn.rainafter.app.gazekeep.ui.contract.DiagnosticsSnapshot
 import cn.rainafter.app.gazekeep.ui.contract.GazeKeepController
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -62,12 +67,6 @@ import kotlinx.coroutines.withContext
 import rikka.shizuku.Shizuku
 import java.util.concurrent.atomic.AtomicLong
 
-internal data class PowerStateSnapshot(
-  val batteryPercent: Int? = null,
-  val isCharging: Boolean? = null,
-  val powerSaveMode: Boolean? = null,
-)
-
 class AndroidGazeKeepController internal constructor(
   context: Context,
   private val store: ConfigStore,
@@ -76,7 +75,7 @@ class AndroidGazeKeepController internal constructor(
   private val reconfigureAction: () -> Unit,
   private val stopAction: () -> Unit,
   private val cameraAvailabilityProbe: suspend () -> CameraAvailabilityStatus,
-  private val powerStateReader: () -> PowerStateSnapshot,
+  private val powerStateReader: () -> PowerSnapshot,
   private val retryRateLimitedBackends: () -> Boolean,
   private val uptimeClock: () -> Long,
   private val attachSystemListeners: Boolean,
@@ -97,7 +96,7 @@ class AndroidGazeKeepController internal constructor(
     reconfigureAction = { ServiceActivation.reconfigure(context.applicationContext) },
     stopAction = { ServiceActivation.stop(context.applicationContext) },
     cameraAvailabilityProbe = { CameraAvailabilityProbe(context.applicationContext).probe() },
-    powerStateReader = { readPowerStateSnapshot(context.applicationContext) },
+    powerStateReader = { AndroidPowerStateReader.read(context.applicationContext) },
     retryRateLimitedBackends = { RuntimeStatusStore.retryRateLimitedBackends() },
     uptimeClock = { SystemClock.uptimeMillis() },
     attachSystemListeners = true,
@@ -107,21 +106,42 @@ class AndroidGazeKeepController internal constructor(
   )
 
   private val context = context.applicationContext
-  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+  // 兜底隔离未捕获协程异常，防止主线程崩溃；遵守隐私日志约束，不绕过调试开关写入系统日志。
+  private val coroutineExceptionHandler = CoroutineExceptionHandler { _, _ -> }
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + coroutineExceptionHandler)
   private val indicatorSyncMutex = Mutex()
   private var indicatorSyncJob: Job? = null
-  private val mutableState = MutableStateFlow(ControllerState(systemInfo = readSystemInfo(this.context)))
+  private val mutableState = MutableStateFlow(
+    ControllerState(
+      systemInfo = readSystemInfo(this.context),
+      readinessFresh = false,
+      refreshFailed = false,
+      selfPackageName = this.context.packageName,
+    ),
+  )
   override val state = mutableState.asStateFlow()
   private var lastSelfHealUptime: Long? = null
   private var lastRecoveryRetryUptime: Long? = null
   private var readinessLoaded = false
+  private var readinessFresh = false
+  private var cameraPermissionFresh = false
+  private var lastReadiness: BackendReadinessSnapshot? = null
+  private var refreshFailed = false
   private var saveFailed = false
   private var diagnosticsInitialized = false
+  private val readinessProbeVersion = AtomicLong(0L)
+  private var appliedReadinessVersion = 0L
+  private val selfTestLifecycleEpoch = AtomicLong(0L)
+  private val liveVerifyLifecycleEpoch = AtomicLong(0L)
+
+  @Volatile private var selfTestForeground = true
   private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
 
   @Volatile private var lastCameraGranted: Boolean? = null
   private val selfTestCoordinator = selfTestFactory(scope, ownership)
   override val selfTest = selfTestCoordinator.state
+  private val liveVerifyCoordinator = LiveVerifyCoordinator(this.context, scope)
   private val decisionLogs = DecisionLogs.get(this.context)
   private val appsRepository = LaunchableAppsRepository(context, scope) { loadState, apps ->
     updateControllerState { it.copy(apps = apps, appsLoadState = loadState) }
@@ -143,23 +163,61 @@ class AndroidGazeKeepController internal constructor(
   }
   private val powerReceiver = object : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-      scope.launch {
-        val power = powerStateReader()
+      handlePowerBroadcast(intent.action)
+    }
+  }
+
+  internal fun handlePowerBroadcast(action: String? = null) {
+    scope.launch {
+      val powerResult = runProbeCatching { powerStateReader() }
+      powerResult.onSuccess { rawPower ->
+        val power = when (action) {
+          Intent.ACTION_POWER_DISCONNECTED -> rawPower.copy(
+            connection = PowerConnectionState.Disconnected,
+            chargeActivity = BatteryChargeActivity.Discharging,
+          )
+
+          Intent.ACTION_POWER_CONNECTED -> if (rawPower.connection == PowerConnectionState.Connected) {
+            rawPower
+          } else {
+            rawPower.copy(
+              connection = PowerConnectionState.Connected,
+              chargeActivity = BatteryChargeActivity.Charging,
+            )
+          }
+
+          else -> rawPower
+        }
         updateControllerState { current ->
           current.copy(
             diagnostics = current.diagnostics.copy(
               batteryPercent = power.batteryPercent,
-              isCharging = power.isCharging,
+              powerConnection = power.connection,
+              chargeActivity = power.chargeActivity,
               powerSaveMode = power.powerSaveMode,
             ),
           )
         }
+      }.onFailure {
+        refreshFailed = true
+        updateControllerState { it }
       }
     }
   }
   private val packageReceiver = object : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
       scope.launch { appsRepository.invalidateAndReloadIfLoaded() }
+    }
+  }
+  private val screenOffReceiver = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+      if (intent.action == Intent.ACTION_SCREEN_OFF) {
+        selfTestForeground = false
+        selfTestLifecycleEpoch.incrementAndGet()
+        liveVerifyLifecycleEpoch.incrementAndGet()
+        selfTestCoordinator.pause()
+        liveVerifyCoordinator.onScreenOff()
+      }
     }
   }
 
@@ -181,27 +239,22 @@ class AndroidGazeKeepController internal constructor(
           resolver.registerContentObserver(uri, false, accessibilitySettingsObserver)
         }
       }
-      runCatching {
-        val powerFilter = IntentFilter().apply {
-          addAction(Intent.ACTION_BATTERY_CHANGED)
-          addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
-        }
-        val packageFilter = IntentFilter().apply {
-          addAction(Intent.ACTION_PACKAGE_ADDED)
-          addAction(Intent.ACTION_PACKAGE_REMOVED)
-          addAction(Intent.ACTION_PACKAGE_REPLACED)
-          addDataScheme("package")
-        }
-        if (Build.VERSION.SDK_INT >= 33) {
-          this.context.registerReceiver(powerReceiver, powerFilter, Context.RECEIVER_NOT_EXPORTED)
-          this.context.registerReceiver(packageReceiver, packageFilter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-          @Suppress("DEPRECATION")
-          this.context.registerReceiver(powerReceiver, powerFilter)
-          @Suppress("DEPRECATION")
-          this.context.registerReceiver(packageReceiver, packageFilter)
-        }
+      val powerFilter = IntentFilter().apply {
+        addAction(Intent.ACTION_BATTERY_CHANGED)
+        addAction(Intent.ACTION_POWER_CONNECTED)
+        addAction(Intent.ACTION_POWER_DISCONNECTED)
+        addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
       }
+      val packageFilter = IntentFilter().apply {
+        addAction(Intent.ACTION_PACKAGE_ADDED)
+        addAction(Intent.ACTION_PACKAGE_REMOVED)
+        addAction(Intent.ACTION_PACKAGE_REPLACED)
+        addDataScheme("package")
+      }
+      val screenOffFilter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+      registerNotExportedReceiver(powerReceiver, powerFilter)
+      registerNotExportedReceiver(packageReceiver, packageFilter)
+      registerNotExportedReceiver(screenOffReceiver, screenOffFilter)
     }
     scope.launch {
       val notices = withContext(Dispatchers.IO) {
@@ -218,6 +271,7 @@ class AndroidGazeKeepController internal constructor(
         store.settings.collect { settings ->
           val firstLoad = !state.value.loaded
           saveFailed = false
+          recomputeReadinessFreshness(settings.config.backendLock)
           updateControllerState {
             it.copy(
               loaded = true,
@@ -225,6 +279,12 @@ class AndroidGazeKeepController internal constructor(
               selfTestPassed = settings.selfTestPassedAt != null,
             )
           }
+          liveVerifyCoordinator.refreshEnvironment(settings.config)
+          liveVerifyCoordinator.onRuntimeChanged(
+            enabled = settings.config.enabled,
+            running = state.value.serviceRunning,
+            activeBackend = state.value.activeBackend,
+          )
           syncIndicatorState()
           if (firstLoad && settings.config.enabled && settings.selfTestPassedAt != null &&
             !RuntimeStatusStore.status.value.running
@@ -260,6 +320,11 @@ class AndroidGazeKeepController internal constructor(
             unexpectedStopDetected = runtime.unexpectedStopDetected,
           )
         }
+        liveVerifyCoordinator.onRuntimeChanged(
+          enabled = state.value.config.enabled,
+          running = runtime.running,
+          activeBackend = runtime.backend,
+        )
         syncIndicatorState()
         GazeQuickTileService.requestRefresh(context)
         if (runtime.backendReadiness != lastBackendReadiness ||
@@ -289,15 +354,31 @@ class AndroidGazeKeepController internal constructor(
       }
     }
     scope.launch {
+      liveVerifyCoordinator.state.collect { verifyState ->
+        updateControllerState { it.copy(liveVerify = verifyState) }
+      }
+    }
+    scope.launch {
       for (signal in refreshRequests) {
-        performRefresh()
+        runProbeCatching {
+          performRefresh()
+        }.onFailure {
+          lastReadiness = null
+          cameraPermissionFresh = false
+          readinessFresh = false
+          refreshFailed = true
+          updateControllerState { it }
+        }
       }
     }
   }
 
   private inline fun updateControllerState(crossinline transform: (ControllerState) -> ControllerState) {
     mutableState.update { current ->
-      val updated = transform(current)
+      val updated = transform(current).copy(
+        readinessFresh = readinessFresh,
+        refreshFailed = refreshFailed,
+      )
       updated.copy(
         notice = resolveUiNotice(
           loaded = updated.loaded,
@@ -308,18 +389,87 @@ class AndroidGazeKeepController internal constructor(
           config = updated.config,
           backends = updated.backends,
           activeBackend = updated.activeBackend,
+          readinessFresh = updated.readinessFresh,
+          refreshFailed = updated.refreshFailed,
         ),
       )
     }
   }
 
+  private fun registerNotExportedReceiver(receiver: BroadcastReceiver, filter: IntentFilter) {
+    runCatching {
+      if (Build.VERSION.SDK_INT >= 33) {
+        context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+      } else {
+        @Suppress("DEPRECATION")
+        context.registerReceiver(receiver, filter)
+      }
+    }
+  }
+
+  private suspend fun probeReadinessVersioned(): Pair<Long, Result<BackendReadinessSnapshot>> {
+    val version = readinessProbeVersion.incrementAndGet()
+    return version to runProbeCatching { readinessReader() }
+  }
+
+  private fun isCoreReadinessDegraded(
+    readiness: BackendReadinessSnapshot,
+    lock: BackendLock = state.value.config.backendLock,
+  ): Boolean = !readiness.cameraPermissionChecked || readiness.isCoreBackendDegraded(lock)
+
+  private fun recomputeReadinessFreshness(lock: BackendLock) {
+    val latest = lastReadiness ?: return
+    if (!isCoreReadinessDegraded(latest, lock)) {
+      readinessLoaded = true
+      readinessFresh = true
+    } else {
+      readinessFresh = false
+    }
+  }
+
+  private fun applyReadinessVersioned(version: Long, readiness: BackendReadinessSnapshot): Boolean {
+    if (version < appliedReadinessVersion) return false
+    appliedReadinessVersion = version
+    applyReadiness(readiness)
+    return true
+  }
+
+  private fun markReadinessStaleIfLatest(version: Long): Boolean {
+    if (version < appliedReadinessVersion) return false
+    appliedReadinessVersion = version
+    lastReadiness = null
+    cameraPermissionFresh = false
+    readinessFresh = false
+    return true
+  }
+
   private fun applyReadiness(readiness: BackendReadinessSnapshot) {
-    readinessLoaded = true
-    updateControllerState {
-      it.copy(
-        cameraGranted = readiness.cameraGranted,
-        backends = readiness.backends,
-        hideCameraIndicatorReady = readiness.hideCameraIndicatorReady,
+    lastReadiness = readiness
+    cameraPermissionFresh = readiness.cameraPermissionChecked
+    if (!isCoreReadinessDegraded(readiness)) {
+      readinessLoaded = true
+      readinessFresh = true
+    } else {
+      readinessFresh = false
+    }
+    updateControllerState { current ->
+      val mergedBackends = buildMap {
+        putAll(current.backends)
+        readiness.backends.forEach { (id, status) ->
+          if (id !in readiness.failedBackends || id !in current.backends) {
+            put(id, status)
+          }
+        }
+      }
+      current.copy(
+        cameraGranted = if (readiness.cameraPermissionChecked) readiness.cameraGranted else current.cameraGranted,
+        backends = mergedBackends,
+        // 独立可选的绿点能力探测失败时仅降级该能力本身，不影响核心就绪度与主保亮链路。
+        hideCameraIndicatorReady = if (readiness.indicatorChecked) {
+          readiness.hideCameraIndicatorReady
+        } else {
+          false
+        },
       )
     }
   }
@@ -329,22 +479,42 @@ class AndroidGazeKeepController internal constructor(
   }
 
   private suspend fun performRefresh() {
-    val readiness = readinessReader()
-    applyReadiness(readiness)
-    val power = powerStateReader()
-    val cameraAvailability = if (diagnosticsInitialized) cameraAvailabilityProbe() else null
+    val (probeVersion, readinessResult) = probeReadinessVersioned()
+    val readiness = readinessResult.getOrNull()
+    val applied = if (readiness != null) {
+      applyReadinessVersioned(probeVersion, readiness)
+    } else {
+      markReadinessStaleIfLatest(probeVersion)
+    }
+    val powerResult = runProbeCatching { powerStateReader() }
+    val cameraResult = if (diagnosticsInitialized) {
+      runProbeCatching { cameraAvailabilityProbe() }
+    } else {
+      null
+    }
+    if (applied) {
+      refreshFailed =
+        readiness == null || readiness.isDegraded || powerResult.isFailure || cameraResult?.isFailure == true
+    } else if (powerResult.isFailure || cameraResult?.isFailure == true) {
+      refreshFailed = true
+    }
+    val power = powerResult.getOrNull()
+    val cameraAvailability = cameraResult?.getOrNull()
     updateControllerState { current ->
       current.copy(
         diagnostics = current.diagnostics.copy(
           cameraAvailability = cameraAvailability ?: current.diagnostics.cameraAvailability,
-          batteryPercent = power.batteryPercent,
-          isCharging = power.isCharging,
-          powerSaveMode = power.powerSaveMode,
+          batteryPercent = if (power != null) power.batteryPercent else current.diagnostics.batteryPercent,
+          powerConnection = power?.connection ?: current.diagnostics.powerConnection,
+          chargeActivity = power?.chargeActivity ?: current.diagnostics.chargeActivity,
+          powerSaveMode = if (power != null) power.powerSaveMode else current.diagnostics.powerSaveMode,
         ),
       )
     }
-    GazeQuickTileService.requestRefresh(context)
+    runProbeCatching { GazeQuickTileService.requestRefresh(context) }
     syncIndicatorState()
+    if (!applied || readiness == null || !readiness.cameraPermissionChecked) return
+
     // 首次读取只记录基线，避免每次打开应用都把默认未授权当作权限恢复。
     val wasGranted = lastCameraGranted
     lastCameraGranted = readiness.cameraGranted
@@ -363,7 +533,9 @@ class AndroidGazeKeepController internal constructor(
       reconfigured = true
       reconfigureEngine()
     }
-    if (current.loaded && current.config.enabled && current.selfTestPassed && readiness.cameraGranted) {
+    if (!isCoreReadinessDegraded(readiness, current.config.backendLock) && current.loaded && current.config.enabled &&
+      current.selfTestPassed && readiness.cameraGranted
+    ) {
       syncRunningSessionIfNeeded(
         readiness = readiness,
         current = current,
@@ -418,22 +590,37 @@ class AndroidGazeKeepController internal constructor(
 
   override suspend fun runDiagnostics() {
     diagnosticsInitialized = true
-    val readiness = readinessReader()
-    applyReadiness(readiness)
-    val cameraAvailability = cameraAvailabilityProbe()
-    val power = powerStateReader()
-    updateControllerState {
-      it.copy(
+    val (probeVersion, readinessResult) = probeReadinessVersioned()
+    val readiness = readinessResult.getOrNull()
+    val applied = if (readiness != null) {
+      applyReadinessVersioned(probeVersion, readiness)
+    } else {
+      markReadinessStaleIfLatest(probeVersion)
+    }
+    val cameraResult = runProbeCatching { cameraAvailabilityProbe() }
+    val powerResult = runProbeCatching { powerStateReader() }
+    if (applied) {
+      refreshFailed = readiness == null || readiness.isDegraded || cameraResult.isFailure || powerResult.isFailure
+    } else if (cameraResult.isFailure || powerResult.isFailure) {
+      refreshFailed = true
+    }
+    val cameraAvailability = cameraResult.getOrNull()
+    val power = powerResult.getOrNull()
+    updateControllerState { current ->
+      current.copy(
         diagnostics = DiagnosticsSnapshot(
-          cameraAvailability = cameraAvailability,
-          batteryPercent = power.batteryPercent,
-          isCharging = power.isCharging,
-          powerSaveMode = power.powerSaveMode,
+          cameraAvailability = cameraAvailability ?: current.diagnostics.cameraAvailability,
+          batteryPercent = if (power != null) power.batteryPercent else current.diagnostics.batteryPercent,
+          powerConnection = power?.connection ?: current.diagnostics.powerConnection,
+          chargeActivity = power?.chargeActivity ?: current.diagnostics.chargeActivity,
+          powerSaveMode = if (power != null) power.powerSaveMode else current.diagnostics.powerSaveMode,
         ),
       )
     }
     val current = state.value
-    if (current.loaded && current.config.enabled && current.selfTestPassed && readiness.cameraGranted) {
+    if (readiness != null && !isCoreReadinessDegraded(readiness, current.config.backendLock) && current.loaded &&
+      current.config.enabled && current.selfTestPassed && readiness.cameraGranted
+    ) {
       syncRunningSessionIfNeeded(
         readiness = readiness,
         current = current,
@@ -441,7 +628,7 @@ class AndroidGazeKeepController internal constructor(
         bypassCooldown = true,
       )
     }
-    GazeQuickTileService.requestRefresh(context)
+    runProbeCatching { GazeQuickTileService.requestRefresh(context) }
     syncIndicatorState()
   }
 
@@ -449,6 +636,7 @@ class AndroidGazeKeepController internal constructor(
     try {
       val saved = store.update(transform)
       saveFailed = false
+      recomputeReadinessFreshness(saved.config.backendLock)
       updateControllerState {
         it.copy(
           loaded = true,
@@ -475,6 +663,7 @@ class AndroidGazeKeepController internal constructor(
     readResult = readResult,
     onApplied = { saved ->
       saveFailed = false
+      recomputeReadinessFreshness(saved.config.backendLock)
       updateControllerState {
         it.copy(
           config = saved.config,
@@ -508,7 +697,9 @@ class AndroidGazeKeepController internal constructor(
     indicatorSyncJob?.cancel()
     indicatorSyncJob = scope.launch {
       indicatorSyncMutex.withLock {
-        syncIndicator(shouldHide)
+        runProbeCatching {
+          syncIndicator(shouldHide)
+        }
       }
     }
   }
@@ -527,11 +718,34 @@ class AndroidGazeKeepController internal constructor(
         stopEngine()
         return
       }
-      if (!readinessLoaded) {
-        val readiness = readinessReader()
-        applyReadiness(readiness)
-        if (lastCameraGranted == null) {
-          lastCameraGranted = readiness.cameraGranted
+      val needsReprobe = !readinessLoaded ||
+        !readinessFresh ||
+        lastReadiness?.let { isCoreReadinessDegraded(it, settings.config.backendLock) } == true
+      if (needsReprobe) {
+        val (probeVersion, readinessResult) = probeReadinessVersioned()
+        val readiness = readinessResult.getOrNull()
+        if (readiness != null) {
+          val applied = applyReadinessVersioned(probeVersion, readiness)
+          if (applied && readiness.cameraPermissionChecked && lastCameraGranted == null) {
+            lastCameraGranted = readiness.cameraGranted
+          }
+          if (!applied) {
+            updateControllerState { it }
+            if (!state.value.readinessFresh) return
+          } else if (!isCoreReadinessDegraded(readiness, settings.config.backendLock)) {
+            refreshFailed = readiness.isDegraded
+            updateControllerState { it }
+          } else {
+            refreshFailed = true
+            updateControllerState { it }
+            return
+          }
+        } else {
+          if (markReadinessStaleIfLatest(probeVersion)) {
+            refreshFailed = true
+          }
+          updateControllerState { it }
+          return
         }
       }
       if (enableRequirement(state.value.cameraGranted, settings.selfTestPassedAt != null) != EnableRequirement.Ready) {
@@ -542,7 +756,7 @@ class AndroidGazeKeepController internal constructor(
       RuntimeStatusStore.clearLastDecision()
     }
     updateConfig { it.copy(enabled = enabled) }
-    GazeQuickTileService.requestRefresh(context)
+    runProbeCatching { GazeQuickTileService.requestRefresh(context) }
   }
 
   private fun stopEngine() {
@@ -551,24 +765,105 @@ class AndroidGazeKeepController internal constructor(
 
   private fun reconfigureEngine() = reconfigureAction()
 
-  override suspend fun beginSelfTest() {
-    selfTestCoordinator.begin()
+  override suspend fun beginSelfTest(forceReset: Boolean) {
+    if (!forceReset && !state.value.loaded) {
+      state.first { it.loaded }
+    }
+    liveVerifyCoordinator.refreshEnvironment(state.value.config)
+    selfTestCoordinator.begin(
+      alreadyPassed = !forceReset && state.value.selfTestPassed && state.value.cameraGranted,
+    )
   }
 
   fun setPreviewSurface(provider: Preview.SurfaceProvider?) = selfTestCoordinator.setPreviewSurface(provider)
 
+  fun clearPreviewSurface(expected: Preview.SurfaceProvider?) = selfTestCoordinator.clearPreviewSurface(expected)
+
   override suspend fun captureSelfTest() {
-    if (!state.value.cameraGranted) {
-      readinessLoaded = true
-      updateControllerState { it.copy(cameraGranted = false) }
+    val startEpoch = selfTestLifecycleEpoch.get()
+    if (!selfTestForeground) return
+    if (!cameraPermissionFresh || !state.value.cameraGranted) {
+      val (probeVersion, readinessResult) = probeReadinessVersioned()
+      val readiness = readinessResult.getOrNull()
+      if (readiness != null && applyReadinessVersioned(probeVersion, readiness)) {
+        if (!readiness.isDegraded) {
+          refreshFailed = false
+          updateControllerState { it }
+        }
+      } else if (readiness == null && markReadinessStaleIfLatest(probeVersion)) {
+        refreshFailed = true
+        updateControllerState { it }
+      }
+    }
+    if (startEpoch != selfTestLifecycleEpoch.get() || !selfTestForeground) return
+    if (!cameraPermissionFresh || !state.value.cameraGranted) {
+      updateControllerState { it }
       return
     }
     selfTestCoordinator.capture(state.value.config.sensitivity)
   }
 
-  fun resumeSelfTest() = selfTestCoordinator.resume()
-  fun pauseSelfTest() = selfTestCoordinator.pause()
-  override fun cancelSelfTest() = selfTestCoordinator.cancel()
+  override suspend fun startLiveVerification() {
+    val startEpoch = liveVerifyLifecycleEpoch.get()
+    if (!selfTestForeground) return
+    state.first { it.loaded }
+    if (startEpoch != liveVerifyLifecycleEpoch.get() || !selfTestForeground) return
+    val current = state.value
+    if (!current.config.enabled) {
+      setEnabled(true)
+      if (startEpoch != liveVerifyLifecycleEpoch.get() || !selfTestForeground) return
+    } else if (!current.readinessFresh) {
+      val (probeVersion, readinessResult) = probeReadinessVersioned()
+      val readiness = readinessResult.getOrNull()
+      if (readiness != null && applyReadinessVersioned(probeVersion, readiness)) {
+        refreshFailed = readiness.isDegraded
+        updateControllerState { it }
+      } else if (readiness == null && markReadinessStaleIfLatest(probeVersion)) {
+        refreshFailed = true
+        updateControllerState { it }
+      }
+      if (startEpoch != liveVerifyLifecycleEpoch.get() || !selfTestForeground) return
+    }
+    val afterEnable = state.value
+    if (!afterEnable.config.enabled) return
+    liveVerifyCoordinator.start(
+      config = afterEnable.config,
+      loaded = afterEnable.loaded,
+      readinessFresh = afterEnable.readinessFresh,
+      selfTestPassed = afterEnable.selfTestPassed,
+    )
+  }
+
+  override fun cancelLiveVerification() {
+    liveVerifyLifecycleEpoch.incrementAndGet()
+    liveVerifyCoordinator.resetToIdle()
+  }
+
+  fun onUserInteraction() {
+    liveVerifyCoordinator.onUserTouched()
+  }
+
+  fun resumeSelfTest() {
+    selfTestForeground = true
+    selfTestCoordinator.resume()
+    liveVerifyCoordinator.onResume()
+    liveVerifyCoordinator.refreshEnvironment(state.value.config)
+  }
+
+  fun pauseSelfTest() {
+    selfTestForeground = false
+    selfTestLifecycleEpoch.incrementAndGet()
+    liveVerifyLifecycleEpoch.incrementAndGet()
+    selfTestCoordinator.pause()
+    liveVerifyCoordinator.onPause()
+  }
+
+  override fun cancelSelfTest() {
+    selfTestLifecycleEpoch.incrementAndGet()
+    liveVerifyLifecycleEpoch.incrementAndGet()
+    selfTestCoordinator.cancel()
+    liveVerifyCoordinator.resetToIdle()
+  }
 
   override fun clearLogs() = decisionLogs.clear()
   override fun refreshLogs() = decisionLogs.refresh()
@@ -579,6 +874,7 @@ class AndroidGazeKeepController internal constructor(
     refreshRequests.close()
     appsRepository.close()
     selfTestCoordinator.close()
+    liveVerifyCoordinator.close()
     if (attachSystemListeners) {
       accessibilityManager?.removeAccessibilityStateChangeListener(accessibilityStateListener)
       if (Build.VERSION.SDK_INT >= 33 && accessibilityServicesListener != null) {
@@ -587,6 +883,7 @@ class AndroidGazeKeepController internal constructor(
       runCatching { context.contentResolver.unregisterContentObserver(accessibilitySettingsObserver) }
       runCatching { context.unregisterReceiver(powerReceiver) }
       runCatching { context.unregisterReceiver(packageReceiver) }
+      runCatching { context.unregisterReceiver(screenOffReceiver) }
       Shizuku.removeRequestPermissionResultListener(permissionListener)
       Shizuku.removeBinderReceivedListener(binderReceived)
       Shizuku.removeBinderDeadListener(binderDead)
@@ -596,29 +893,6 @@ class AndroidGazeKeepController internal constructor(
 
   internal companion object {
     const val FOREGROUND_SELF_HEAL_COOLDOWN_MS = 5_000L
-
-    private fun readPowerStateSnapshot(context: Context): PowerStateSnapshot {
-      val batteryIntent = runCatching {
-        context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-      }.getOrNull()
-      val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-      val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-      val batteryPercent = if (level >= 0 && scale > 0) (level * 100) / scale else null
-      val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-      val isCharging = if (status == -1) {
-        null
-      } else {
-        status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
-      }
-      val powerSaveMode = runCatching {
-        context.getSystemService(PowerManager::class.java)?.isPowerSaveMode
-      }.getOrNull()
-      return PowerStateSnapshot(
-        batteryPercent = batteryPercent,
-        isCharging = isCharging,
-        powerSaveMode = powerSaveMode,
-      )
-    }
 
     // 进程级配置写入互斥与备份反馈：Activity 在 SAF 读写或旋转重建期间销毁时，后台传输不中断且新界面仍能展示结果。
     private val configMutationMutex = Mutex()

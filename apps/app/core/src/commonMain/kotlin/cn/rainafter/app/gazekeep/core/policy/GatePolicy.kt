@@ -2,6 +2,8 @@ package cn.rainafter.app.gazekeep.core.policy
 
 import cn.rainafter.app.gazekeep.core.model.AppFilterMode
 import cn.rainafter.app.gazekeep.core.model.GazeConfig
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
+import cn.rainafter.app.gazekeep.core.model.isLowBatteryProtected
 
 data class GateInput(
   val interactive: Boolean,
@@ -14,8 +16,11 @@ data class GateInput(
   val faceDown: Boolean?,
   val powerSaveMode: Boolean = false,
   val batteryPercent: Int? = null,
-  val isCharging: Boolean = false,
-)
+  val powerConnection: PowerConnectionState = PowerConnectionState.Disconnected,
+) {
+  val isCharging: Boolean
+    get() = powerConnection == PowerConnectionState.Connected
+}
 
 data class GateContext(val darkUnknownStreak: Int = 0)
 
@@ -68,11 +73,7 @@ object GatePolicy {
     if (config.pauseOnPowerSave && input.powerSaveMode) {
       return GateDecision.Skip(SkipReason.PowerSaveMode)
     }
-    if (config.lowBatteryThreshold > 0 &&
-      !input.isCharging &&
-      input.batteryPercent != null &&
-      input.batteryPercent <= config.lowBatteryThreshold
-    ) {
+    if (isLowBatteryProtected(config.lowBatteryThreshold, input.batteryPercent, input.powerConnection)) {
       return GateDecision.Skip(SkipReason.LowBattery)
     }
     val packageName = input.foregroundPackage

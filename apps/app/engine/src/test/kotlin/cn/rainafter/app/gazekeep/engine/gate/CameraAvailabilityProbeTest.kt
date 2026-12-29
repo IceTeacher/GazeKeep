@@ -62,4 +62,35 @@ class CameraAvailabilityProbeTest {
     }
     assertEquals(CameraAvailabilityStatus.Unknown, CameraAvailabilityProbe(noFront).probe(timeoutMs = 30L))
   }
+
+  @Test
+  fun returnsUnknownWhenCameraIdEnumerationThrows() = runBlocking {
+    val throwingFront = object : CameraAvailabilityObserver {
+      override fun frontCameraIds(): List<String> = throw IllegalStateException("camera service died")
+      override fun allCameraIds(): List<String> = listOf("0")
+      override fun register(onAvailable: (String) -> Unit, onUnavailable: (String) -> Unit): AutoCloseable =
+        AutoCloseable {}
+    }
+    assertEquals(CameraAvailabilityStatus.Unknown, CameraAvailabilityProbe(throwingFront).probe(timeoutMs = 30L))
+
+    val throwingAll = object : CameraAvailabilityObserver {
+      override fun frontCameraIds(): List<String> = listOf("1")
+      override fun allCameraIds(): List<String> = throw SecurityException("camera query denied")
+      override fun register(onAvailable: (String) -> Unit, onUnavailable: (String) -> Unit): AutoCloseable =
+        AutoCloseable {}
+    }
+    assertEquals(CameraAvailabilityStatus.Unknown, CameraAvailabilityProbe(throwingAll).probe(timeoutMs = 30L))
+  }
+
+  @Test
+  fun resolveFrontCameraIdsIgnoresSingleAuxiliaryLensFailure() {
+    val resolved = resolveFrontCameraIds(listOf("0", "1", "2")) { id ->
+      when (id) {
+        "0" -> android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK
+        "1" -> android.hardware.camera2.CameraCharacteristics.LENS_FACING_FRONT
+        else -> throw IllegalArgumentException("hidden aux camera $id")
+      }
+    }
+    assertEquals(listOf("1"), resolved)
+  }
 }

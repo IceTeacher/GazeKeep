@@ -2,6 +2,7 @@ package cn.rainafter.app.gazekeep.core.engine
 
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.GazeConfig
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
 
 data class EngineContext(
   val holdStartUptime: Long? = null,
@@ -15,13 +16,17 @@ data class EngineContext(
   val captureLatencyMs: Long? = null,
   /** 最近一次门控跳过对应的熄屏截止时间；同一截止周期内的微小抖动不再重新门控。 */
   val skippedScreenOffAtUptime: Long? = null,
-  val isCharging: Boolean = false,
+  val powerConnection: PowerConnectionState = PowerConnectionState.Unknown,
+  val powerEpoch: Long = 0L,
   val batteryPercent: Int? = null,
   val powerSaveMode: Boolean? = null,
   val captureCameraOpenMs: Long? = null,
   val captureInferenceMs: Long? = null,
   val captureRetriedFastFallback: Boolean = false,
-)
+) {
+  val isCharging: Boolean
+    get() = powerConnection == PowerConnectionState.Connected
+}
 
 data class EngineSnapshot(
   val state: EngineState = EngineState.Disabled,

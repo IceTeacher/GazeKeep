@@ -18,19 +18,36 @@ import java.util.concurrent.atomic.AtomicReference
 /** system_server 中的最小状态核心；不持久化、不启动协程，也不触碰相机。 */
 class PowerHookCore(private val systemContext: Context) {
   private val thread = HandlerThread("GazeKeep").apply { start() }
-  private val handler = Handler(thread.looper) { message ->
-    if (message.what == MSG_PRE_TIMEOUT) {
-      dispatch(message.obj as PreTimeout)
-      true
-    } else {
-      false
+  private val handler: Handler = Handler(thread.looper) { message ->
+    when (message.what) {
+      MSG_PRE_TIMEOUT -> {
+        dispatch(message.obj as PreTimeout)
+        true
+      }
+
+      MSG_SCHEDULE_DEADLINE -> {
+        applyDeadlineSchedule(message.obj as PreTimeoutScheduleCoordinator.ScheduledTimeout)
+        true
+      }
+
+      MSG_SCHEDULE_CACHED -> {
+        applyCachedSchedule(message.obj as CachedClientSchedule)
+        true
+      }
+
+      MSG_CANCEL_PRE_TIMEOUT -> {
+        handler.removeMessages(MSG_PRE_TIMEOUT)
+        true
+      }
+
+      else -> false
     }
   }
   private val client = AtomicReference<ClientRecord?>(null)
   private val tickets = ExtendTicketGate()
   private val currentSeq = AtomicLong(0L)
-
-  @Volatile private var lastScreenOffAt = Long.MIN_VALUE
+  private val pendingCycle = PendingCycleCache()
+  private val scheduler = PreTimeoutScheduleCoordinator(currentSeq, tickets, pendingCycle)
 
   @Volatile private var ourLastEventTime = -1L
 
@@ -63,21 +80,46 @@ class PowerHookCore(private val systemContext: Context) {
     return uidMatcher.matchesCached(uid)
   }
 
-  /** 在 PMS 锁内调用；这里只计算并向自己的 Handler 投递消息。 */
+  /** 在 PMS 锁内调用；这里只无锁缓存、推进代次并向自己的单线程 Handler 投递消息。 */
   fun onDeadlineComputed(screenOffAt: Long, lastActivityTime: Long, screenDimAt: Long = -1L) {
     if (closed) return
-    val current = client.get() ?: return
-    if (screenOffAt == lastScreenOffAt) return
-    tickets.invalidate()
-    lastScreenOffAt = screenOffAt
-    val seq = currentSeq.incrementAndGet()
-    val external = if (lastActivityTime != ourLastEventTime) lastActivityTime else -1L
+    val current = client.get()
+    val scheduled = scheduler.onDeadlineComputed(
+      screenOffAt = screenOffAt,
+      lastActivityTime = lastActivityTime,
+      screenDimAt = screenDimAt,
+      nowUptime = SystemClock.uptimeMillis(),
+      ourLastEventTime = ourLastEventTime,
+      leadMillis = current?.leadMillis,
+    ) ?: return
+    handler.sendMessage(handler.obtainMessage(MSG_SCHEDULE_DEADLINE, scheduled))
+  }
+
+  private fun applyDeadlineSchedule(scheduled: PreTimeoutScheduleCoordinator.ScheduledTimeout) {
+    if (closed || client.get() == null) return
+    val accepted = scheduler.acceptDeadlineOnHandler(scheduled) ?: return
+    replacePreTimeout(accepted)
+  }
+
+  private fun applyCachedSchedule(request: CachedClientSchedule) {
+    if (closed || client.get() !== request.record) return
+    val accepted = scheduler.acceptCachedOnHandler(request.schedule, ourLastEventTime) ?: return
+    replacePreTimeout(accepted)
+  }
+
+  private fun replacePreTimeout(scheduled: PreTimeoutScheduleCoordinator.ScheduledTimeout) {
     handler.removeMessages(MSG_PRE_TIMEOUT)
-    val dimAt = screenDimAt.takeIf { it > 0L && it <= screenOffAt } ?: -1L
-    val at = preTimeoutAt(screenOffAt, dimAt, current.leadMillis, SystemClock.uptimeMillis())
     handler.sendMessageAtTime(
-      handler.obtainMessage(MSG_PRE_TIMEOUT, PreTimeout(seq, screenOffAt, dimAt, external)),
-      at,
+      handler.obtainMessage(
+        MSG_PRE_TIMEOUT,
+        PreTimeout(
+          seq = scheduled.seq,
+          screenOffAt = scheduled.screenOffAt,
+          screenDimAt = scheduled.screenDimAt,
+          lastExternalActivity = scheduled.lastExternalActivity,
+        ),
+      ),
+      scheduled.triggerAtUptime,
     )
   }
 
@@ -137,7 +179,7 @@ class PowerHookCore(private val systemContext: Context) {
     tickets.invalidate()
     currentSeq.incrementAndGet()
     client.getAndSet(null)?.let { runCatching { it.binder.unlinkToDeath(it.deathRecipient, 0) } }
-    lastScreenOffAt = Long.MIN_VALUE
+    scheduler.clear()
     handler.removeCallbacksAndMessages(null)
     thread.quitSafely()
   }
@@ -158,16 +200,15 @@ class PowerHookCore(private val systemContext: Context) {
       return
     }
     hideCameraIndicator = hideIndicator
-    tickets.invalidate()
-    currentSeq.incrementAndGet()
+    val regSeq = scheduler.beginRegister()
     client.getAndSet(null)?.let { runCatching { it.binder.unlinkToDeath(it.deathRecipient, 0) } }
-    lastScreenOffAt = Long.MIN_VALUE
     lateinit var record: ClientRecord
     val deathRecipient = IBinder.DeathRecipient {
       if (client.compareAndSet(record, null)) {
         tickets.invalidate()
         currentSeq.incrementAndGet()
-        handler.removeMessages(MSG_PRE_TIMEOUT)
+        scheduler.resetLastDeadline()
+        handler.sendEmptyMessage(MSG_CANCEL_PRE_TIMEOUT)
       }
     }
     record = ClientRecord(binder, callback, leadMillis, deathRecipient)
@@ -177,6 +218,13 @@ class PowerHookCore(private val systemContext: Context) {
     } catch (error: Throwable) {
       client.compareAndSet(record, null)
       throw error
+    }
+    scheduler.buildCachedScheduleRequest(
+      expectedSeq = regSeq,
+      leadMillis = leadMillis,
+      nowUptime = SystemClock.uptimeMillis(),
+    )?.let { cachedRequest ->
+      handler.sendMessage(handler.obtainMessage(MSG_SCHEDULE_CACHED, CachedClientSchedule(record, cachedRequest)))
     }
     reply.writeNoException()
     reply.writeInt(BridgeProtocol.RESULT_OK)
@@ -211,8 +259,8 @@ class PowerHookCore(private val systemContext: Context) {
       tickets.invalidate()
       currentSeq.incrementAndGet()
       client.getAndSet(null)?.let { runCatching { it.binder.unlinkToDeath(it.deathRecipient, 0) } }
-      lastScreenOffAt = Long.MIN_VALUE
-      handler.removeMessages(MSG_PRE_TIMEOUT)
+      scheduler.resetLastDeadline()
+      handler.sendEmptyMessage(MSG_CANCEL_PRE_TIMEOUT)
     }
     reply.writeNoException()
     reply.writeInt(if (isOurUid(callingUid)) BridgeProtocol.RESULT_OK else BridgeProtocol.RESULT_DENIED)
@@ -286,6 +334,11 @@ class PowerHookCore(private val systemContext: Context) {
     val deathRecipient: IBinder.DeathRecipient,
   )
 
+  private data class CachedClientSchedule(
+    val record: ClientRecord,
+    val schedule: PreTimeoutScheduleCoordinator.CachedScheduleRequest,
+  )
+
   private data class PreTimeout(
     val seq: Long,
     val screenOffAt: Long,
@@ -297,6 +350,9 @@ class PowerHookCore(private val systemContext: Context) {
     const val TAG = "GazeKeepXposed"
     const val PACKAGE_NAME = "cn.rainafter.app.gazekeep"
     const val MSG_PRE_TIMEOUT = 1
+    const val MSG_SCHEDULE_DEADLINE = 2
+    const val MSG_SCHEDULE_CACHED = 3
+    const val MSG_CANCEL_PRE_TIMEOUT = 4
     const val USER_ACTIVITY_EVENT_OTHER = 1
   }
 }

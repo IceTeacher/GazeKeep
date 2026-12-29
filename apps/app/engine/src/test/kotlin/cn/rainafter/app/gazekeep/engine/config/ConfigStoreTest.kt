@@ -5,10 +5,15 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import cn.rainafter.app.gazekeep.core.model.AppFilterMode
 import cn.rainafter.app.gazekeep.core.model.BackendLock
+import cn.rainafter.app.gazekeep.core.model.ConfigBackupCodec
+import cn.rainafter.app.gazekeep.core.model.ConfigExportResult
+import cn.rainafter.app.gazekeep.core.model.ConfigImportResult
 import cn.rainafter.app.gazekeep.core.model.GazeConfig
 import cn.rainafter.app.gazekeep.core.model.Sensitivity
 import kotlinx.coroutines.CoroutineScope
@@ -217,16 +222,75 @@ class ConfigStoreTest {
     }
   }
 
-  @Test fun legacyMigrationClosesServiceAndSelectsWhitelistScope() {
-    val migrated = migrateLegacy(emptyPreferences(), "Shizuku")
-    assertEquals(false, migrated[booleanPreferencesKey("enabled")])
-    assertEquals(BackendLock.Shizuku.name, migrated[stringPreferencesKey("backend_lock")])
-    assertEquals(AppFilterMode.Whitelist.name, migrated[FILTER_MODE])
-    assertEquals(true, migrated[ConfigStore.MIGRATED])
+  @Test fun migrationDistinguishesFreshInstallFromExistingAndLegacyUsers() {
+    // 1. 全新安装（DataStore 全空且无旧 SharedPreferences）：默认全部应用、总开关关闭。
+    val fresh = migrateLegacy(emptyPreferences(), backend = null, hasLegacySharedPrefs = false)
+    assertEquals(false, fresh[booleanPreferencesKey("enabled")])
+    assertEquals(BackendLock.Auto.name, fresh[stringPreferencesKey("backend_lock")])
+    assertEquals(AppFilterMode.All.name, fresh[FILTER_MODE])
+    assertEquals(true, fresh[ConfigStore.MIGRATED])
+
+    // 2. 从旧 SharedPreferences 迁移：保留原后端，范围保守落 Whitelist，不扩大范围。
+    val fromLegacySp = migrateLegacy(emptyPreferences(), backend = "Shizuku", hasLegacySharedPrefs = true)
+    assertEquals(false, fromLegacySp[booleanPreferencesKey("enabled")])
+    assertEquals(BackendLock.Shizuku.name, fromLegacySp[stringPreferencesKey("backend_lock")])
+    assertEquals(AppFilterMode.Whitelist.name, fromLegacySp[FILTER_MODE])
+    assertEquals(true, fromLegacySp[ConfigStore.MIGRATED])
     assertEquals(
       BackendLock.Auto.name,
-      migrateLegacy(emptyPreferences(), "Unknown")[stringPreferencesKey("backend_lock")],
+      migrateLegacy(emptyPreferences(), backend = "Unknown", hasLegacySharedPrefs = true)[
+        stringPreferencesKey("backend_lock"),
+      ],
     )
+
+    // 3. 存量空白名单用户（已有任意 DataStore 键但未标 MIGRATED）：绝不改写为 All。
+    val existingEmptyWhitelist = mutablePreferencesOf(
+      longPreferencesKey("self_test_passed_at") to 123_456L,
+      PACKAGES to emptySet<String>(),
+    )
+    val migratedExisting = migrateLegacy(existingEmptyWhitelist, backend = null, hasLegacySharedPrefs = false)
+    assertEquals(AppFilterMode.Whitelist.name, migratedExisting[FILTER_MODE])
+    assertEquals(emptySet<String>(), migratedExisting[PACKAGES])
+
+    // 4. 已有 LEGACY_WHITELIST 键时保持原键，由 decodeFilterMode 还原。
+    val existingLegacyKey = mutablePreferencesOf(LEGACY_WHITELIST to true)
+    val migratedLegacyKey = migrateLegacy(existingLegacyKey, backend = null, hasLegacySharedPrefs = false)
+    assertEquals(true, migratedLegacyKey[LEGACY_WHITELIST])
+    assertNull(migratedLegacyKey[FILTER_MODE])
+  }
+
+  @Test fun maxCapacityBackupRoundTripPreservesFilterModeAndEmptyWhitelist() = runBlocking {
+    val directory = Files.createTempDirectory("gazekeep-config-backup-test").toFile()
+    val job = SupervisorJob()
+    val store = ConfigStore(
+      PreferenceDataStoreFactory.create(scope = CoroutineScope(job + Dispatchers.IO)) {
+        directory.resolve("settings.preferences_pb")
+      },
+    )
+    try {
+      val maxPackages = (1..ConfigBackupCodec.MAX_PACKAGE_LIST_SIZE)
+        .map { "com.example.pkg$it" }
+        .toSet()
+      val original = GazeConfig(
+        enabled = false,
+        appFilterMode = AppFilterMode.Blacklist,
+        whitelistPackages = emptySet(),
+        blacklistPackages = maxPackages,
+      )
+      store.update { original }
+      val exported = ConfigBackupCodec.encode(store.settings.first().config)
+      assertTrue(exported is ConfigExportResult.Success)
+      val decoded = ConfigBackupCodec.decode(exported.json, GazeConfig(appFilterMode = AppFilterMode.All))
+      assertTrue(decoded is ConfigImportResult.Success)
+      store.importConfig(decoded.config)
+      val restored = store.settings.first().config
+      assertEquals(AppFilterMode.Blacklist, restored.appFilterMode)
+      assertTrue(restored.whitelistPackages.isEmpty())
+      assertEquals(maxPackages, restored.blacklistPackages)
+    } finally {
+      job.cancelAndJoin()
+      directory.deleteRecursively()
+    }
   }
 
   @Test fun powerSaveAndLowBatteryValidationAndFallback() = runBlocking {

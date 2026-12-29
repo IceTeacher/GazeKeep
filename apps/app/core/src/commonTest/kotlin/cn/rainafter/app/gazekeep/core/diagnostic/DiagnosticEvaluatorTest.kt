@@ -9,6 +9,7 @@ import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.BackendLock
 import cn.rainafter.app.gazekeep.core.model.FrameVerdict
 import cn.rainafter.app.gazekeep.core.model.GazeConfig
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
 import cn.rainafter.app.gazekeep.core.model.Readiness
 import cn.rainafter.app.gazekeep.core.model.SetupStep
 import cn.rainafter.app.gazekeep.core.policy.SkipReason
@@ -47,7 +48,7 @@ class DiagnosticEvaluatorTest {
     ),
     cameraAvailability = CameraAvailabilityStatus.Available,
     batteryPercent = 80,
-    isCharging = false,
+    powerConnection = PowerConnectionState.Disconnected,
     powerSaveMode = false,
     lastRecord = lastRecord,
   )
@@ -266,5 +267,30 @@ class DiagnosticEvaluatorTest {
       lockedUnconnectedReport.checks.first { it.id == DiagnosticCheckId.ActiveBackend }.nature !=
         DiagnosticNature.Success,
     )
+  }
+
+  @Test
+  fun unknownPowerConnectionNeverExemptsLowBatteryProtection() {
+    val cfg = GazeConfig(
+      enabled = true,
+      appFilterMode = AppFilterMode.Whitelist,
+      whitelistPackages = setOf("example.reader"),
+      lowBatteryThreshold = 15,
+    )
+    val unknownLow = DiagnosticEvaluator.evaluate(
+      healthyInput(config = cfg).copy(
+        batteryPercent = 10,
+        powerConnection = PowerConnectionState.Unknown,
+      ),
+    )
+    assertEquals(DiagnosticReason.GateLowBattery, unknownLow.primary.reason)
+
+    val connectedLow = DiagnosticEvaluator.evaluate(
+      healthyInput(config = cfg).copy(
+        batteryPercent = 10,
+        powerConnection = PowerConnectionState.Connected,
+      ),
+    )
+    assertEquals(DiagnosticReason.NormalExtended, connectedLow.primary.reason)
   }
 }

@@ -2,6 +2,7 @@ package cn.rainafter.app.gazekeep.core.policy
 
 import cn.rainafter.app.gazekeep.core.model.AppFilterMode
 import cn.rainafter.app.gazekeep.core.model.GazeConfig
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -113,21 +114,47 @@ class GatePolicyTest {
     )
   }
 
-  @Test fun lowBatterySkipsUnpluggedAtOrBelowThreshold() {
+  @Test fun lowBatterySkipsUnpluggedOrUnknownAtOrBelowThreshold() {
     val cfg = config(AppFilterMode.All).copy(pauseOnPowerSave = false, lowBatteryThreshold = 15)
-    assertEquals(skip(SkipReason.LowBattery), decide(input(reader).copy(batteryPercent = 15, isCharging = false), cfg))
-    assertEquals(skip(SkipReason.LowBattery), decide(input(reader).copy(batteryPercent = 5, isCharging = false), cfg))
-    assertEquals(GateDecision.Proceed, decide(input(reader).copy(batteryPercent = 16, isCharging = false), cfg))
-    assertEquals(GateDecision.Proceed, decide(input(reader).copy(batteryPercent = 5, isCharging = true), cfg))
-    assertEquals(GateDecision.Proceed, decide(input(reader).copy(batteryPercent = null, isCharging = false), cfg))
+    assertEquals(
+      skip(SkipReason.LowBattery),
+      decide(input(reader).copy(batteryPercent = 15, powerConnection = PowerConnectionState.Disconnected), cfg),
+    )
+    assertEquals(
+      skip(SkipReason.LowBattery),
+      decide(input(reader).copy(batteryPercent = 5, powerConnection = PowerConnectionState.Disconnected), cfg),
+    )
+    assertEquals(
+      skip(SkipReason.LowBattery),
+      decide(input(reader).copy(batteryPercent = 10, powerConnection = PowerConnectionState.Unknown), cfg),
+    )
     assertEquals(
       GateDecision.Proceed,
-      decide(input(reader).copy(batteryPercent = 5, isCharging = false), cfg.copy(lowBatteryThreshold = 0)),
+      decide(input(reader).copy(batteryPercent = 16, powerConnection = PowerConnectionState.Disconnected), cfg),
+    )
+    assertEquals(
+      GateDecision.Proceed,
+      decide(input(reader).copy(batteryPercent = 5, powerConnection = PowerConnectionState.Connected), cfg),
+    )
+    assertEquals(
+      GateDecision.Proceed,
+      decide(input(reader).copy(batteryPercent = null, powerConnection = PowerConnectionState.Disconnected), cfg),
+    )
+    assertEquals(
+      GateDecision.Proceed,
+      decide(
+        input(reader).copy(batteryPercent = 5, powerConnection = PowerConnectionState.Disconnected),
+        cfg.copy(lowBatteryThreshold = 0),
+      ),
     )
     assertEquals(
       skip(SkipReason.PowerSaveMode),
       decide(
-        input(reader).copy(powerSaveMode = true, batteryPercent = 5, isCharging = false),
+        input(reader).copy(
+          powerSaveMode = true,
+          batteryPercent = 5,
+          powerConnection = PowerConnectionState.Disconnected,
+        ),
         cfg.copy(pauseOnPowerSave = true),
       ),
     )

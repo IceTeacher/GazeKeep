@@ -338,6 +338,9 @@ internal fun SettingsNavHost(
           backStack.navigateToHome()
           backStack.navigateTo(SettingsScreen.Apps)
         },
+        onOpenBackendSettings = {
+          backStack.navigateTo(SettingsScreen.Backend)
+        },
       )
 
       SettingsScreen.Diagnostics -> DiagnosticsScreen(

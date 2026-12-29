@@ -45,13 +45,17 @@ class NavigationUiTest {
   }
 
   @Test
-  fun selfTestStartsOnEntryAndIsCancelledWithPreviewReleasedOnLeave() {
-    val app = rule.launchApp(readyState())
+  fun selfTestStartsOnEntryWithoutContinuousPreviewAndCancelsOnLeave() {
+    val app = rule.launchApp(
+      readyState().copy(selfTestPassed = false),
+      cn.rainafter.app.gazekeep.ui.contract.SelfTestState(),
+    )
     app.openTab(text(Res.string.nav_settings))
     app.click(text(Res.string.settings_self_test))
     assertEquals("beginSelfTest", app.controller.calls.last())
-    rule.onNodeWithTag(FakePlatformActions.SELF_TEST_PREVIEW).assertExists()
-    assertTrue(app.actions.previewMounted)
+    // 进入向导时绝不自动挂载预览，仅在点击开始检测后的有界会话内挂载。
+    rule.onNodeWithTag(FakePlatformActions.SELF_TEST_PREVIEW).assertDoesNotExist()
+    assertFalse(app.actions.previewMounted)
 
     app.pressBack()
     assertEquals("cancelSelfTest", app.controller.calls.last())

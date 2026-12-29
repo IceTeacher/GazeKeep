@@ -127,6 +127,18 @@ class FakePlatformActions(
     calls += "openSystemPowerSettings"
   }
 
+  override fun openDisplaySettings() {
+    calls += "openDisplaySettings"
+  }
+
+  override fun openHomeLauncher() {
+    calls += "openHomeLauncher"
+  }
+
+  var reducedMotion: Boolean = false
+
+  override fun isReducedMotionEnabled(): Boolean = reducedMotion
+
   override fun setAppLanguage(language: AppLanguage) {
     calls += "setAppLanguage:$language"
     this.language = language

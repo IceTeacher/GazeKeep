@@ -42,6 +42,7 @@ class DefaultEngineEffectRunner(
   private val onClearAlert: (Alert) -> Unit = {},
   // 释放可能写回临时超时（Shizuku 退路），由会话重新读取 deadline。
   private val onReleased: () -> Unit = {},
+  private val powerEpochProvider: () -> Long = { snapshot()?.context?.powerEpoch ?: 0L },
 ) : EngineEffectRunner,
   AutoCloseable {
   private val jobs = kotlinx.coroutines.SupervisorJob(parentScope.coroutineContext[Job])
@@ -76,6 +77,8 @@ class DefaultEngineEffectRunner(
         gateJob = scope.launch {
           val snapshot = snapshot()
           val context = GateContext(snapshot?.context?.darkUnknownStreak ?: 0)
+          // 在采集电源与传感器前快照单调代次，防止挂起期间的拔电事件被旧 GateResult 覆盖。
+          val sampledPowerEpoch = powerEpochProvider()
           val base = gateProbe.collect()
           currentCoroutineContext().ensureActive()
           // 传感器值为 null 时 GatePolicy 不会因它们跳过；先判其余门控，放行后才打开传感器窗口。
@@ -104,7 +107,8 @@ class DefaultEngineEffectRunner(
               result = decision,
               foregroundPackage = input.foregroundPackage,
               deadline = effect.deadline,
-              isCharging = input.isCharging,
+              powerConnection = input.powerConnection,
+              powerEpoch = sampledPowerEpoch,
               batteryPercent = input.batteryPercent,
               powerSaveMode = input.powerSaveMode,
             ),

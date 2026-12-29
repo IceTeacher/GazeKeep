@@ -36,9 +36,11 @@ import cn.rainafter.app.gazekeep.core.model.AppFilterMode
 import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.BackendLock
+import cn.rainafter.app.gazekeep.core.model.BatteryChargeActivity
 import cn.rainafter.app.gazekeep.core.model.ConfigExportResult
 import cn.rainafter.app.gazekeep.core.model.FrameVerdict
 import cn.rainafter.app.gazekeep.core.model.GazeConfig
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
 import cn.rainafter.app.gazekeep.core.model.Readiness
 import cn.rainafter.app.gazekeep.core.model.Sensitivity
 import cn.rainafter.app.gazekeep.core.policy.RomBackgroundPolicy
@@ -136,6 +138,7 @@ private object DemoController : GazeKeepController {
       loaded = true,
       config = GazeConfig(
         enabled = true,
+        appFilterMode = AppFilterMode.Whitelist,
         whitelistPackages = setOf("cn.rainafter.app.gazekeep", "org.lsposed.manager"),
         blacklistPackages = setOf("com.android.stk"),
       ),
@@ -155,7 +158,8 @@ private object DemoController : GazeKeepController {
       diagnostics = DiagnosticsSnapshot(
         cameraAvailability = CameraAvailabilityStatus.Available,
         batteryPercent = 72,
-        isCharging = false,
+        powerConnection = PowerConnectionState.Disconnected,
+        chargeActivity = BatteryChargeActivity.Discharging,
         powerSaveMode = false,
       ),
     )
@@ -172,9 +176,11 @@ private object DemoController : GazeKeepController {
   override suspend fun setEnabled(enabled: Boolean) {
     updateConfig { it.copy(enabled = enabled) }
   }
-  override suspend fun beginSelfTest() {}
+  override suspend fun beginSelfTest(forceReset: Boolean) {}
   override suspend fun captureSelfTest() {}
   override fun cancelSelfTest() {}
+  override suspend fun startLiveVerification() {}
+  override fun cancelLiveVerification() {}
   override fun clearLogs() {}
   override fun refreshLogs() {}
   override fun refresh() {}
@@ -184,7 +190,8 @@ private object DemoController : GazeKeepController {
       diagnostics = DiagnosticsSnapshot(
         cameraAvailability = CameraAvailabilityStatus.Available,
         batteryPercent = 72,
-        isCharging = false,
+        powerConnection = PowerConnectionState.Disconnected,
+        chargeActivity = BatteryChargeActivity.Discharging,
         powerSaveMode = false,
       ),
     )

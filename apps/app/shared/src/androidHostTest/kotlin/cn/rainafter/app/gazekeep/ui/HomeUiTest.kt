@@ -38,10 +38,10 @@ import gazekeep.shared.generated.resources.home_status_waiting_camera
 import gazekeep.shared.generated.resources.home_status_waiting_camera_hint
 import gazekeep.shared.generated.resources.home_status_working
 import gazekeep.shared.generated.resources.m0_result_unknown
-import gazekeep.shared.generated.resources.self_test_looking
 import gazekeep.shared.generated.resources.settings_backend
 import gazekeep.shared.generated.resources.settings_loading
 import gazekeep.shared.generated.resources.settings_need_backend
+import gazekeep.shared.generated.resources.wizard_prepare_title
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -74,7 +74,7 @@ class HomeUiTest {
   fun enablingWithoutSelfTestOpensSelfTest() {
     val app = rule.launchApp(readyState().copy(selfTestPassed = false, notice = UiNotice.NeedsSelfTest))
     app.click(text(Res.string.home_status_stopped))
-    app.assertShown(text(Res.string.self_test_looking))
+    app.assertShown(text(Res.string.wizard_prepare_title))
     assertEquals(listOf("setEnabled:true", "beginSelfTest"), app.controller.calls.filter { it != "cancelSelfTest" })
   }
 

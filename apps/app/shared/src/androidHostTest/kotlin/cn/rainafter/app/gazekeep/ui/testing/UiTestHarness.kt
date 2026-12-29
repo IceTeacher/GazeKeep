@@ -99,6 +99,7 @@ fun ActivityComposeRule.launchApp(
   romBackgroundPolicy: RomBackgroundPolicy? = null,
   showSystemApps: Boolean = false,
   diagnosticsSupported: Boolean = true,
+  reducedMotion: Boolean = false,
 ): UiTestSession {
   val controller = FakeGazeKeepController(state, selfTest)
   val actions = FakePlatformActions(
@@ -107,7 +108,9 @@ fun ActivityComposeRule.launchApp(
     showSystemApps = showSystemApps,
     controller = controller,
     diagnosticsSupported = diagnosticsSupported,
-  )
+  ).apply {
+    this.reducedMotion = reducedMotion
+  }
   setContent { App(controller, actions) }
   waitForIdle()
   return UiTestSession(this, controller, actions)

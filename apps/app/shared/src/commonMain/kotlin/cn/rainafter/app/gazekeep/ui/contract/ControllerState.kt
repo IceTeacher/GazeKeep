@@ -7,12 +7,19 @@ import cn.rainafter.app.gazekeep.core.engine.DecisionRecord
 import cn.rainafter.app.gazekeep.core.engine.LastOutcome
 import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
+import cn.rainafter.app.gazekeep.core.model.BatteryChargeActivity
 import cn.rainafter.app.gazekeep.core.model.GazeConfig
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
 import cn.rainafter.app.gazekeep.core.model.Readiness
+import cn.rainafter.app.gazekeep.core.model.toLegacyBoolean
+import cn.rainafter.app.gazekeep.core.policy.AutoCameraPhase
+import cn.rainafter.app.gazekeep.core.policy.CameraBlockReason
+import cn.rainafter.app.gazekeep.core.policy.CameraHintReason
+import cn.rainafter.app.gazekeep.core.policy.LiveVerifyState
 
 enum class AppListLoadState { NotLoaded, Loading, Loaded, Failed }
 
-enum class UiNotice { NeedsCamera, NeedsSelfTest, NeedsBackend, EmptyScope, SaveFailed }
+enum class UiNotice { NeedsCamera, NeedsSelfTest, NeedsBackend, EmptyScope, SaveFailed, RefreshDegraded }
 enum class ConfigBackupFeedback {
   Exported,
   ExportTooLarge,
@@ -45,7 +52,13 @@ data class LogEntry(
 
 data class SelfTestState(
   val step: SelfTestStep = SelfTestStep.Looking,
+  val phase: AutoCameraPhase = AutoCameraPhase.Idle,
+  val lookingPassed: Boolean = false,
+  val awayPassed: Boolean = false,
   val running: Boolean = false,
+  val windowAttempt: Int = 0,
+  val hint: CameraHintReason? = null,
+  val blockReason: CameraBlockReason? = null,
   val attention: Attention? = null,
   val lastStepFailed: Boolean = false,
 )
@@ -61,12 +74,18 @@ data class SystemInfo(
 data class DiagnosticsSnapshot(
   val cameraAvailability: CameraAvailabilityStatus = CameraAvailabilityStatus.Unknown,
   val batteryPercent: Int? = null,
-  val isCharging: Boolean? = null,
+  val powerConnection: PowerConnectionState = PowerConnectionState.Unknown,
+  val chargeActivity: BatteryChargeActivity = BatteryChargeActivity.Unknown,
   val powerSaveMode: Boolean? = null,
-)
+) {
+  val isCharging: Boolean?
+    get() = powerConnection.toLegacyBoolean()
+}
 
 data class ControllerState(
   val loaded: Boolean = false,
+  val readinessFresh: Boolean = true,
+  val refreshFailed: Boolean = false,
   val config: GazeConfig = GazeConfig(),
   val selfTestPassed: Boolean = false,
   val cameraGranted: Boolean = false,
@@ -81,6 +100,8 @@ data class ControllerState(
   val recoveryStates: Map<BackendId, BackendRecoveryState> = emptyMap(),
   val unexpectedStopDetected: Boolean = false,
   val diagnostics: DiagnosticsSnapshot = DiagnosticsSnapshot(),
+  val liveVerify: LiveVerifyState = LiveVerifyState(),
+  val selfPackageName: String = "cn.rainafter.app.gazekeep",
   val notice: UiNotice? = null,
   val backupNotice: ConfigBackupNotice? = null,
   val apps: List<AppEntry> = emptyList(),

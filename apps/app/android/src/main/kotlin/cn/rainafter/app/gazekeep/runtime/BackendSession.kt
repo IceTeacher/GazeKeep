@@ -26,11 +26,13 @@ import cn.rainafter.app.gazekeep.core.engine.EngineSnapshot
 import cn.rainafter.app.gazekeep.core.engine.EngineState
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.GazeConfig
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
 import cn.rainafter.app.gazekeep.engine.camera.CameraXFrameSource
 import cn.rainafter.app.gazekeep.engine.camera.CaptureOwnershipCoordinator
 import cn.rainafter.app.gazekeep.engine.capture.AttentionCaptureSession
 import cn.rainafter.app.gazekeep.engine.classify.MlKitFrameClassifier
 import cn.rainafter.app.gazekeep.engine.gate.AndroidGateProbe
+import cn.rainafter.app.gazekeep.engine.gate.AndroidPowerStateReader
 import cn.rainafter.app.gazekeep.engine.gate.ForegroundAppSource
 import cn.rainafter.app.gazekeep.engine.oracle.IdleClockOracle
 import cn.rainafter.app.gazekeep.engine.runtime.DefaultEngineEffectRunner
@@ -47,6 +49,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.PrintWriter
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /** 服务会话拥有后端、oracle、订阅与采集硬件；关闭后不再向引擎投递事件。 */
 class BackendSession(
@@ -77,6 +80,7 @@ class BackendSession(
   private val lastRecoveryByBackend = ConcurrentHashMap<BackendId, BackendRecoveryState>()
   private val lastTriggerByBackend = ConcurrentHashMap<BackendId, String>()
   private val lastDelayByBackend = ConcurrentHashMap<BackendId, Long>()
+  private val powerEpoch = AtomicLong(0L)
 
   fun start() {
     RuntimeStatusStore.intentionalStop = false
@@ -136,11 +140,18 @@ class BackendSession(
       onClearAlert = notifier::cancelAlert,
       // Shizuku 退路写回原超时后，按真实熄屏点重新安排检测。
       onReleased = { powerOracle?.requestRead() },
+      powerEpochProvider = { powerEpoch.get() },
     )
     effects = runner
+    val initialPower = AndroidPowerStateReader.read(context)
     engine = GazeEngine(
       EngineSnapshot(
-        context = EngineContext(isCharging = AndroidGateProbe.currentChargingState(context)),
+        context = EngineContext(
+          powerConnection = initialPower.connection,
+          powerEpoch = powerEpoch.get(),
+          batteryPercent = initialPower.batteryPercent,
+          powerSaveMode = initialPower.powerSaveMode,
+        ),
         config = config,
         backend = null,
         cameraPermissionGranted = permission,
@@ -150,10 +161,18 @@ class BackendSession(
     registerScreenReceiver()
     scope.launch {
       engine?.snapshot?.collectLatest { snapshot ->
+        val activeDeadline = when (val engineState = snapshot.state) {
+          is EngineState.Armed -> engineState.deadline.screenOffAtUptime
+          is EngineState.Gating -> engineState.deadline.screenOffAtUptime
+          is EngineState.Capturing -> engineState.deadline.screenOffAtUptime
+          is EngineState.Extending -> engineState.deadline.screenOffAtUptime
+          else -> null
+        }
         RuntimeStatusStore.updateRunning(
           running = true,
           backend = snapshot.backend,
           startedAtUptime = sessionStartedUptime,
+          activeDeadlineScreenOffAtUptime = activeDeadline,
         )
         if (config.debugLogEnabled) {
           val stateName = logName(snapshot.state)
@@ -269,6 +288,7 @@ class BackendSession(
     writer.println("maxHoldMinutes=${snapshot?.config?.maxHoldMinutes}")
     writer.println("unlimitedHoldWhileCharging=${snapshot?.config?.unlimitedHoldWhileCharging}")
     writer.println("faceDownGateEnabled=${snapshot?.config?.faceDownGateEnabled}")
+    writer.println("powerConnection=${snapshot?.context?.powerConnection}")
     writer.println("isCharging=${snapshot?.context?.isCharging}")
     writer.println("hideCameraIndicator=${snapshot?.config?.hideCameraIndicator}")
     writer.println("backend=${snapshot?.backend}")
@@ -447,9 +467,13 @@ class BackendSession(
             powerOracle?.requestRead()
           }
 
-          Intent.ACTION_POWER_CONNECTED -> engine?.submit(EngineEvent.ChargingChanged(true))
+          Intent.ACTION_POWER_CONNECTED -> engine?.submit(
+            EngineEvent.ChargingChanged(PowerConnectionState.Connected, powerEpoch.incrementAndGet()),
+          )
 
-          Intent.ACTION_POWER_DISCONNECTED -> engine?.submit(EngineEvent.ChargingChanged(false))
+          Intent.ACTION_POWER_DISCONNECTED -> engine?.submit(
+            EngineEvent.ChargingChanged(PowerConnectionState.Disconnected, powerEpoch.incrementAndGet()),
+          )
         }
       }
     }
@@ -490,7 +514,12 @@ class BackendSession(
         awaitDisabled()
         quiesceEffects()
         // 被切走的后端之后收不到熄屏释放，须在旧轮完全静止后立即恢复。
-        runCatching { previous.forceRelease() }
+        try {
+          previous.forceRelease()
+        } catch (error: kotlinx.coroutines.CancellationException) {
+          throw error
+        } catch (_: Exception) {
+        }
       }
       assignBackend(target)
       submitEvent(EngineEvent.BackendSelected(target?.id))

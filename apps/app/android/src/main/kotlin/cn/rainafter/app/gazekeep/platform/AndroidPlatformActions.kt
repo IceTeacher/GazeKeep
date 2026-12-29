@@ -124,7 +124,7 @@ internal class SafConfigBackupCoordinator(
         return@register
       }
       scope.launch(ioDispatcher) {
-        val result = runCatching {
+        val result = try {
           when (val encoded = exportConfig()) {
             is ConfigExportResult.PackageListTooLarge -> {
               runCatching { deleteExportedDocument(uri) }
@@ -137,7 +137,11 @@ internal class SafConfigBackupCoordinator(
               ConfigTransferResult.Saved
             }
           }
-        }.getOrElse { ConfigTransferResult.Failed }
+        } catch (error: kotlinx.coroutines.CancellationException) {
+          throw error
+        } catch (_: Exception) {
+          ConfigTransferResult.Failed
+        }
         withContext(mainDispatcher) { reportExportResult(result) }
       }
     }
@@ -149,10 +153,14 @@ internal class SafConfigBackupCoordinator(
     ) { uri ->
       if (uri == null) return@register
       scope.launch(ioDispatcher) {
-        val readResult = runCatching {
+        val readResult = try {
           val stream = openInput(uri) ?: error("unable to open input stream")
           stream.use { readBoundedUtf8(it, ConfigBackupCodec.MAX_BACKUP_BYTES) }
-        }.getOrElse { ConfigReadResult.Failed }
+        } catch (error: kotlinx.coroutines.CancellationException) {
+          throw error
+        } catch (_: Exception) {
+          ConfigReadResult.Failed
+        }
         withContext(mainDispatcher) { importConfig(readResult) }
       }
     }
@@ -310,6 +318,28 @@ class AndroidPlatformActions(
     }
   }
 
+  override fun openDisplaySettings() {
+    runCatching {
+      activity.startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS))
+    }.onFailure {
+      runCatching { activity.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+    }
+  }
+
+  override fun openHomeLauncher() {
+    runCatching {
+      val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+        addCategory(Intent.CATEGORY_HOME)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      activity.startActivity(homeIntent)
+    }
+  }
+
+  override fun isReducedMotionEnabled(): Boolean = runCatching {
+    Settings.Global.getFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+  }.getOrDefault(false)
+
   override fun copyToClipboard(text: String) {
     if (text.isBlank()) return
     runCatching {
@@ -348,15 +378,21 @@ class AndroidPlatformActions(
   }
 
   @Composable override fun SelfTestPreview(modifier: Modifier) {
+    var ownedProvider by remember { mutableStateOf<androidx.camera.core.Preview.SurfaceProvider?>(null) }
     AndroidView(modifier = modifier, factory = { context ->
       PreviewView(context).apply {
         implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        scaleType = PreviewView.ScaleType.FILL_CENTER
+        ownedProvider = surfaceProvider
         this@AndroidPlatformActions.controller.setPreviewSurface(surfaceProvider)
       }
-    }, update = { controller.setPreviewSurface(it.surfaceProvider) })
+    }, update = {
+      ownedProvider = it.surfaceProvider
+      controller.setPreviewSurface(it.surfaceProvider)
+    })
     DisposableEffect(Unit) {
       onDispose {
-        controller.setPreviewSurface(null)
+        controller.clearPreviewSurface(ownedProvider)
       }
     }
   }

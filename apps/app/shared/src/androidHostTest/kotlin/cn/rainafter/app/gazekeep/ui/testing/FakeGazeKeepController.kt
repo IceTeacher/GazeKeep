@@ -100,8 +100,11 @@ class FakeGazeKeepController(initial: ControllerState, selfTest: SelfTestState =
     state.value = state.value.copy(config = state.value.config.copy(enabled = enabled))
   }
 
-  override suspend fun beginSelfTest() {
-    calls += "beginSelfTest"
+  var onBeginSelfTest: ((Boolean) -> SelfTestState)? = null
+
+  override suspend fun beginSelfTest(forceReset: Boolean) {
+    calls += if (forceReset) "beginSelfTest:reset" else "beginSelfTest"
+    onBeginSelfTest?.let { selfTest.value = it(forceReset) }
   }
 
   override suspend fun captureSelfTest() {
@@ -111,6 +114,17 @@ class FakeGazeKeepController(initial: ControllerState, selfTest: SelfTestState =
 
   override fun cancelSelfTest() {
     calls += "cancelSelfTest"
+  }
+
+  var onStartLiveVerification: (() -> Unit)? = null
+
+  override suspend fun startLiveVerification() {
+    calls += "startLiveVerification"
+    onStartLiveVerification?.invoke()
+  }
+
+  override fun cancelLiveVerification() {
+    calls += "cancelLiveVerification"
   }
 
   override fun clearLogs() {
