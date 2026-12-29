@@ -30,6 +30,7 @@
    - 已授权的本地实现、测试、格式化与修复持续推进；设备安装、重启、系统设置修改与发布先核对当次授权与恢复方式。
    - 严禁提交本地配置、密钥、原始系统转储（`dumpsys`）或含人脸/序列号的数据。
    - 提交信息遵循 `type(scope): emoji 中文描述`（以 `scripts/repo-tools/config/commitlint.config.ts` 为准），默认不改写 Git 历史；只请求生成提交说明时以暂存区为准输出，不修改索引。
+   - **PR 拆分与发版解耦**：严禁按整个版本号攒单一大分支大 PR 或在功能 PR 中提前升号/写 `CHANGELOG`；按独立工作包拆小 PR 逐个合入 `dev`（默认 Squash and Merge，或合前折叠所有本 PR 内部自修与评审补丁），仓库工具/Skill 沉淀与业务代码分 PR，版本就绪后再走 `release/vX.Y.Z` 封版 PR 与 `dev → main`（Merge Commit）晋升发布（详见 [分支模型与发布工作流](docs/development.md#分支模型pr-拆分与发布工作流)）。
    - `.agents/skills/` 是仓库 Skill 唯一真源，修改时逐字同步 `.claude/skills/` 并运行 `pnpm verify:agent-assets`。
 
 ## 完成定义
