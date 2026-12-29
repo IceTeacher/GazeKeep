@@ -75,6 +75,7 @@ describe("changelog", () => {
     const zh = loadChangelog("zh");
     const en = loadChangelog("en");
     expect(zh.map((r) => r.version)).toEqual([
+      "v1.2.1",
       "v1.2.0",
       "v1.1.8",
       "v1.1.7",
@@ -100,6 +101,7 @@ describe("changelog", () => {
     const fromDist = findReleasesDir(path.resolve(process.cwd(), "dist/chunks"));
     expect(fromDist).toBeTruthy();
     expect(loadChangelog("zh", fromDist!).map((r) => r.version)).toEqual([
+      "v1.2.1",
       "v1.2.0",
       "v1.1.8",
       "v1.1.7",
