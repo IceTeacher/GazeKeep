@@ -36,9 +36,13 @@ internal fun resolveUiNotice(
   config: GazeConfig,
   backends: Map<BackendId, Readiness>,
   activeBackend: BackendId?,
+  readinessFresh: Boolean = true,
+  refreshFailed: Boolean = false,
 ): UiNotice? {
   if (saveFailed) return UiNotice.SaveFailed
-  if (!loaded || !readinessLoaded) return null
+  if (!loaded) return null
+  if (!readinessFresh && refreshFailed) return UiNotice.RefreshDegraded
+  if (!readinessLoaded) return null
   if (!cameraGranted) return UiNotice.NeedsCamera
   if (!selfTestPassed) return UiNotice.NeedsSelfTest
   if (config.enabled) {

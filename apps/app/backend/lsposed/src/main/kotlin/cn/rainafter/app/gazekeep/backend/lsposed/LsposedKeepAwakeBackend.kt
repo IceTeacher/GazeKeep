@@ -20,13 +20,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.launch
 
 class LsposedKeepAwakeBackend internal constructor(
@@ -44,12 +46,16 @@ class LsposedKeepAwakeBackend internal constructor(
 
   private val _readiness = MutableStateFlow<Readiness>(Readiness.NeedsSetup(SetupStep.InstallFramework))
   private val _recoveryState = MutableStateFlow<BackendRecoveryState>(BackendRecoveryState.Idle)
-  private val _deadlines = MutableSharedFlow<TimeoutDeadline>(extraBufferCapacity = 8)
+  private val _deadlines = MutableSharedFlow<TimeoutDeadline>(
+    extraBufferCapacity = 8,
+    onBufferOverflow = BufferOverflow.DROP_OLDEST,
+  )
   private val stateLock = Any()
   private val recoveryScope = CoroutineScope(SupervisorJob() + recoveryDispatcher)
 
   private var binder: IBinder? = null
   private var callback: Callback? = null
+  private var registeringCallback: Callback? = null
   private var deathRecipient: IBinder.DeathRecipient? = null
   private var attached = false
   private var detaching = false
@@ -57,11 +63,39 @@ class LsposedKeepAwakeBackend internal constructor(
   private var recoveryAttempts = 0
   private var recovering = false
   private var rateLimited = false
+  private var activeSubscribers = 0
+  private var pendingDeadline: TimeoutDeadline? = null
 
   override val id: BackendId = BackendId.Lsposed
   override val readiness: StateFlow<Readiness> = _readiness.asStateFlow()
   override val recoveryState: StateFlow<BackendRecoveryState> = _recoveryState.asStateFlow()
-  val deadlines: SharedFlow<TimeoutDeadline> = _deadlines.asSharedFlow()
+
+  // 注册与后端切换之间提前到达的未消费有效周期暂存单槽，在应用侧订阅建立后立即交付一次，避免漏检。
+  val deadlines: Flow<TimeoutDeadline> = flow {
+    var registered = false
+    try {
+      _deadlines
+        .onSubscription {
+          val pending = synchronized(stateLock) {
+            registered = true
+            activeSubscribers++
+            val candidate = pendingDeadline
+            pendingDeadline = null
+            candidate?.takeIf { !detaching && attached && it.screenOffAtUptime > uptimeClock() }
+          }
+          if (pending != null) {
+            emit(pending)
+          }
+        }
+        .collect { emit(it) }
+    } finally {
+      if (registered) {
+        synchronized(stateLock) {
+          activeSubscribers = (activeSubscribers - 1).coerceAtLeast(0)
+        }
+      }
+    }
+  }
 
   /** 设置页只探测桥接状态，不能抢占运行服务的单客户端回调。 */
   fun checkReadiness(): Readiness {
@@ -131,6 +165,8 @@ class LsposedKeepAwakeBackend internal constructor(
         unlinkDeathRecipientLocked()
         binder = null
         callback = null
+        registeringCallback = null
+        pendingDeadline = null
       }
       _readiness.value = Readiness.NeedsSetup(SetupStep.InstallFramework)
       scheduleReconnect("power_unavailable")
@@ -141,11 +177,23 @@ class LsposedKeepAwakeBackend internal constructor(
         unlinkDeathRecipientLocked()
         binder = null
         callback = null
+        registeringCallback = null
+        pendingDeadline = null
       }
       markUnrecoverable(SetupStep.Reboot, "main_hook_unready")
       return false
     }
-    val client = Callback { deadline -> _deadlines.tryEmit(deadline) }
+    val client = Callback(::handlePreTimeout)
+    val canRegister = synchronized(stateLock) {
+      if (detaching || !attached) {
+        false
+      } else {
+        pendingDeadline = null
+        registeringCallback = client
+        true
+      }
+    }
+    if (!canRegister) return false
     val result = transact(power, BridgeProtocol.TX_REGISTER) { data ->
       data.writeStrongBinder(client.asBinder())
       data.writeLong(leadMillis)
@@ -155,14 +203,19 @@ class LsposedKeepAwakeBackend internal constructor(
       BridgeProtocol.RESULT_OK -> {
         val committed = synchronized(stateLock) {
           if (detaching || !attached) {
+            if (registeringCallback === client) registeringCallback = null
+            pendingDeadline = null
             false
           } else {
             unlinkDeathRecipientLocked()
             if (!attachDeathRecipientLocked(power)) {
+              if (registeringCallback === client) registeringCallback = null
+              pendingDeadline = null
               false
             } else {
               binder = power
               callback = client
+              registeringCallback = null
               true
             }
           }
@@ -197,6 +250,8 @@ class LsposedKeepAwakeBackend internal constructor(
           unlinkDeathRecipientLocked()
           binder = null
           callback = null
+          if (registeringCallback === client) registeringCallback = null
+          pendingDeadline = null
         }
         _readiness.value = Readiness.Unavailable("lsposed register unavailable")
         scheduleReconnect("register_unavailable")
@@ -208,6 +263,8 @@ class LsposedKeepAwakeBackend internal constructor(
           unlinkDeathRecipientLocked()
           binder = null
           callback = null
+          if (registeringCallback === client) registeringCallback = null
+          pendingDeadline = null
         }
         markUnrecoverable(SetupStep.Reboot, "register_denied")
         false
@@ -269,6 +326,19 @@ class LsposedKeepAwakeBackend internal constructor(
     }
   }
 
+  private fun handlePreTimeout(source: Callback, deadline: TimeoutDeadline) {
+    synchronized(stateLock) {
+      if (detaching || !attached) return
+      if (callback !== source && registeringCallback !== source) return
+      if (activeSubscribers > 0) {
+        pendingDeadline = null
+        _deadlines.tryEmit(deadline)
+      } else {
+        pendingDeadline = deadline
+      }
+    }
+  }
+
   private fun handleBinderDied(deadPower: IBinder) {
     val shouldRecover = synchronized(stateLock) {
       if (detaching || !attached || binder !== deadPower) {
@@ -277,6 +347,7 @@ class LsposedKeepAwakeBackend internal constructor(
         unlinkDeathRecipientLocked()
         binder = null
         callback = null
+        pendingDeadline = null
         true
       }
     }
@@ -305,6 +376,8 @@ class LsposedKeepAwakeBackend internal constructor(
       val previous = binder
       binder = null
       callback = null
+      registeringCallback = null
+      pendingDeadline = null
       previous
     }
     recoveryScope.cancel()
@@ -386,7 +459,7 @@ class LsposedKeepAwakeBackend internal constructor(
     }
   }
 
-  private class Callback(private val onDeadline: (TimeoutDeadline) -> Unit) : IGazeKeepClient.Stub() {
+  private class Callback(private val onDeadline: (Callback, TimeoutDeadline) -> Unit) : IGazeKeepClient.Stub() {
     override fun onPreTimeout(
       seq: Long,
       screenOffAtUptime: Long,
@@ -395,6 +468,7 @@ class LsposedKeepAwakeBackend internal constructor(
       lastExternalActivityUptime: Long,
     ) {
       onDeadline(
+        this,
         TimeoutDeadline(
           screenOffAtUptime = screenOffAtUptime,
           screenDimAtUptime = screenDimAtUptime.takeIf { it > 0L && it <= screenOffAtUptime },

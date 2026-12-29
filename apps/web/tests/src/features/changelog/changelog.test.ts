@@ -1,5 +1,6 @@
 import path from "node:path";
 import { describe, expect, test } from "vitest";
+import { readAppVersionName } from "../../../../src/features/home/showcase/home-preview.ts";
 import {
   classifyChangeGroup,
   compareVersionsDesc,
@@ -74,17 +75,17 @@ describe("changelog", () => {
   test("中英文全量加载全部已发布版本并包含表格与启用步骤", () => {
     const zh = loadChangelog("zh");
     const en = loadChangelog("en");
-    expect(zh.map((r) => r.version)).toEqual([
-      "v1.2.0",
-      "v1.1.8",
-      "v1.1.7",
-      "v1.1.6",
-      "v1.1.5",
-      "v1.1.4",
-      "v1.1.3",
-      "v1.1.2",
-    ]);
-    expect(en.map((r) => r.version)).toEqual(zh.map((r) => r.version));
+    const zhVersions = zh.map((r) => r.version);
+    const sortedVersions = [...zhVersions].sort(compareVersionsDesc);
+    const currentAppVersion = readAppVersionName();
+
+    // 动态校验：按语义降序排列、最新版本对齐 Android versionName、保留历史基线且中英文集合完全一致。
+    expect(zhVersions).toEqual(sortedVersions);
+    expect(zhVersions[0]).toBe(currentAppVersion);
+    for (const baseline of ["v1.2.0", "v1.1.8", "v1.1.7", "v1.1.6", "v1.1.5", "v1.1.4", "v1.1.3", "v1.1.2"]) {
+      expect(zhVersions).toContain(baseline);
+    }
+    expect(en.map((r) => r.version)).toEqual(zhVersions);
     expect(en.every((r) => !r.isFallback)).toBe(true);
     for (const entry of [...zh, ...en]) {
       expect(entry.groups.length).toBeGreaterThan(0);
@@ -99,15 +100,6 @@ describe("changelog", () => {
 
     const fromDist = findReleasesDir(path.resolve(process.cwd(), "dist/chunks"));
     expect(fromDist).toBeTruthy();
-    expect(loadChangelog("zh", fromDist!).map((r) => r.version)).toEqual([
-      "v1.2.0",
-      "v1.1.8",
-      "v1.1.7",
-      "v1.1.6",
-      "v1.1.5",
-      "v1.1.4",
-      "v1.1.3",
-      "v1.1.2",
-    ]);
+    expect(loadChangelog("zh", fromDist!).map((r) => r.version)).toEqual(zhVersions);
   });
 });

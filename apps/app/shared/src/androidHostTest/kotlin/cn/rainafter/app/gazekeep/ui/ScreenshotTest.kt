@@ -12,8 +12,11 @@ import cn.rainafter.app.gazekeep.core.engine.DecisionReason
 import cn.rainafter.app.gazekeep.core.engine.DecisionRecord
 import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
+import cn.rainafter.app.gazekeep.core.model.BatteryChargeActivity
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
 import cn.rainafter.app.gazekeep.core.model.Readiness
 import cn.rainafter.app.gazekeep.core.model.SetupStep
+import cn.rainafter.app.gazekeep.core.policy.AutoCameraPhase
 import cn.rainafter.app.gazekeep.ui.contract.AppListLoadState
 import cn.rainafter.app.gazekeep.ui.contract.ControllerState
 import cn.rainafter.app.gazekeep.ui.contract.DiagnosticsSnapshot
@@ -124,7 +127,13 @@ class ScreenshotTest {
   fun selfTestAwayStepLightZh() = shoot(
     "selftest_away_light_zh",
     readyState().copy(selfTestPassed = false),
-    SelfTestState(step = SelfTestStep.Away, attention = Attention.Looking),
+    SelfTestState(
+      step = SelfTestStep.Away,
+      phase = AutoCameraPhase.TransitionBuffer,
+      lookingPassed = true,
+      running = true,
+      attention = Attention.Looking,
+    ),
   ) { settings(Res.string.settings_self_test) }
 
   @Test
@@ -146,7 +155,8 @@ class ScreenshotTest {
     diagnostics = DiagnosticsSnapshot(
       cameraAvailability = CameraAvailabilityStatus.Available,
       batteryPercent = 86,
-      isCharging = false,
+      powerConnection = PowerConnectionState.Disconnected,
+      chargeActivity = BatteryChargeActivity.Discharging,
       powerSaveMode = false,
     ),
     lastRecord = DecisionRecord(

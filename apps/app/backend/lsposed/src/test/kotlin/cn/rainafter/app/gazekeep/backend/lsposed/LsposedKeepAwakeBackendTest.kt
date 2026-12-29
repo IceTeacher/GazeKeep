@@ -33,6 +33,7 @@ private class FakePowerBridge(
   var extend: Int = BridgeProtocol.RESULT_OK,
   var failure: Throwable? = null,
   var deathRegistrationFailure: Throwable? = null,
+  var onRegisterCallback: ((IGazeKeepClient) -> Unit)? = null,
 ) : Binder() {
   val codes = mutableListOf<Int>()
   val extendedSeqs = mutableListOf<Long>()
@@ -57,7 +58,11 @@ private class FakePowerBridge(
       }
 
       BridgeProtocol.TX_REGISTER -> {
-        client = IGazeKeepClient.Stub.asInterface(data.readStrongBinder())
+        val registered = IGazeKeepClient.Stub.asInterface(data.readStrongBinder())
+        client = registered
+        if (register == BridgeProtocol.RESULT_OK && registered != null) {
+          onRegisterCallback?.invoke(registered)
+        }
         reply.writeInt(register)
       }
 
@@ -261,5 +266,113 @@ class LsposedKeepAwakeBackendTest {
     )
     assertEquals(ExtendResult.Done, backend.extend(ExtendToken.Seq(100L)))
     backend.detach()
+  }
+
+  @Test
+  fun preTimeoutFiredDuringRegisterIsDeliveredOnceWhenSubscriberAttaches() = runTest {
+    val now = 10_000L
+    val bridge = FakePowerBridge(
+      onRegisterCallback = { client ->
+        // 模拟冷启动注册已处于提前量窗口，TX_REGISTER 返回前就同步回调 onPreTimeout。
+        client.onPreTimeout(11L, 15_000L, 12_000L, "com.example.reader", 1_000L)
+      },
+    )
+    val backend = LsposedKeepAwakeBackend(
+      leadMillis = 8_000L,
+      hideCameraIndicator = false,
+      resolvePower = { bridge },
+      uptimeClock = { now },
+    )
+    backend.attach()
+
+    // 订阅者晚于 attach() 才建立，必须完整收到注册期间到达的有效周期。
+    val received = mutableListOf<TimeoutDeadline>()
+    val firstJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+      backend.deadlines.collect { received += it }
+    }
+    assertEquals(1, received.size)
+    assertEquals(ExtendToken.Seq(11L), received.single().token)
+    assertEquals(15_000L, received.single().screenOffAtUptime)
+    assertEquals("com.example.reader", received.single().foregroundPackage)
+
+    // 取消后重新订阅不得重复回放已经消费过的周期。
+    firstJob.cancel()
+    val replayed = mutableListOf<TimeoutDeadline>()
+    val secondJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+      backend.deadlines.collect { replayed += it }
+    }
+    assertTrue(replayed.isEmpty(), "已消费的周期不得在新订阅时重复回放")
+    secondJob.cancel()
+    backend.detach()
+  }
+
+  @Test
+  fun preSubscriptionDeadlinesCoalesceToLatestAndDropExpiredOrInvalidatedOnes() = runTest {
+    var now = 10_000L
+    val bridge = FakePowerBridge()
+    val backend = LsposedKeepAwakeBackend(
+      leadMillis = 8_000L,
+      hideCameraIndicator = false,
+      resolvePower = { bridge },
+      uptimeClock = { now },
+    )
+    backend.attach()
+    val client = bridge.client!!
+
+    // 无订阅者时连续到达两条回调，仅保留最新有效周期。
+    client.onPreTimeout(21L, 20_000L, 15_000L, "com.example.old", 1_000L)
+    client.onPreTimeout(22L, 30_000L, 25_000L, "com.example.new", 2_000L)
+    val coalesced = mutableListOf<TimeoutDeadline>()
+    val job1 = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+      backend.deadlines.collect { coalesced += it }
+    }
+    assertEquals(listOf(ExtendToken.Seq(22L)), coalesced.map { it.token })
+    assertEquals("com.example.new", coalesced.single().foregroundPackage)
+    job1.cancel()
+
+    // 订阅建立前周期已过期（screenOffAt <= now）时应自动丢弃。
+    client.onPreTimeout(23L, 35_000L, 30_000L, "com.example.expired", 3_000L)
+    now = 35_000L
+    val expired = mutableListOf<TimeoutDeadline>()
+    val job2 = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+      backend.deadlines.collect { expired += it }
+    }
+    assertTrue(expired.isEmpty(), "订阅前已过期的缓存周期不应交付")
+    job2.cancel()
+
+    // Binder 死亡后应清空待交付周期并忽略旧 client 的迟到回调。
+    now = 10_000L
+    client.onPreTimeout(24L, 40_000L, 35_000L, "com.example.before_death", 4_000L)
+    backend.simulateBinderDiedForTest()
+    client.onPreTimeout(25L, 45_000L, 40_000L, "com.example.after_death", 5_000L)
+    val afterDeath = mutableListOf<TimeoutDeadline>()
+    val job3 = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+      backend.deadlines.collect { afterDeath += it }
+    }
+    assertTrue(afterDeath.isEmpty(), "断连前的挂起周期与旧回调的迟到事件均不得交付")
+    job3.cancel()
+    backend.detach()
+
+    // linkToDeath 注册失败时，即使 TX_REGISTER 期间已收到提前回调也必须清空。
+    val failingBridge = FakePowerBridge(
+      deathRegistrationFailure = RemoteException("cannot link death"),
+      onRegisterCallback = { registered ->
+        registered.onPreTimeout(26L, 50_000L, 45_000L, "com.example.failed_link", 6_000L)
+      },
+    )
+    val failingBackend = LsposedKeepAwakeBackend(
+      leadMillis = 8_000L,
+      hideCameraIndicator = false,
+      resolvePower = { failingBridge },
+      uptimeClock = { 10_000L },
+    )
+    failingBackend.attach()
+    val fromFailedAttach = mutableListOf<TimeoutDeadline>()
+    val job4 = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+      failingBackend.deadlines.collect { fromFailedAttach += it }
+    }
+    assertTrue(fromFailedAttach.isEmpty(), "注册未提交成功时不得保留提前回调周期")
+    job4.cancel()
+    failingBackend.detach()
   }
 }

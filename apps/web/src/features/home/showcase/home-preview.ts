@@ -65,7 +65,6 @@ export interface ShowcaseHomePreview {
   androidVersionLabel: string;
   deviceModelLabel: string;
   deviceModelValue: string;
-  fingerprintLabel: string;
   navHome: string;
   navSettings: string;
 }
@@ -110,7 +109,6 @@ export function getShowcaseHomePreview(locale: Locale): ShowcaseHomePreview {
     androidVersionLabel: pickString(strings, "home_info_android_version"),
     deviceModelLabel: pickString(strings, "home_info_device_model"),
     deviceModelValue: "GazeKeep Demo",
-    fingerprintLabel: pickString(strings, "home_info_fingerprint"),
     navHome: pickString(strings, "nav_home"),
     navSettings: pickString(strings, "nav_settings"),
   };

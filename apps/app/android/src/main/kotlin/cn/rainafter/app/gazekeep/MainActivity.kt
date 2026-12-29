@@ -64,6 +64,13 @@ class MainActivity : ComponentActivity() {
       controller.refresh()
     }
   }
+  override fun onUserInteraction() {
+    super.onUserInteraction()
+    if (::controller.isInitialized) {
+      controller.onUserInteraction()
+    }
+  }
+
   override fun onPause() {
     if (::controller.isInitialized) controller.pauseSelfTest()
     super.onPause()
@@ -74,6 +81,9 @@ class MainActivity : ComponentActivity() {
   }
   override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
     super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-    controller.refresh()
+    if (::controller.isInitialized) {
+      controller.resumeSelfTest()
+      controller.refresh()
+    }
   }
 }

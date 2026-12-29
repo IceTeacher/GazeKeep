@@ -1,3 +1,51 @@
+# v1.2.1
+
+## Changelog
+
+This release focuses on stability and everyday usability. It has been verified on a Xiaomi 12 Pro (Android 14 / HyperOS 2.0) and an Android 15 emulator. The upcoming release will focus on stability across more devices.
+
+### Added
+
+- **One unified Setup guide**: the Home prompt, Settings → **Setup guide**, and Diagnostics → **Open setup guide** now open the same flow, walking you through camera permission, facing-forward and look-away checks, and a quick live screen-timeout test.
+  - Granting camera permission never opens the camera automatically. A circular preview appears only after you tap **Start check**, and the camera closes immediately when the check passes, is canceled, you leave the page, or the screen turns off.
+  - Follow the moving arrows to look away. If lighting is too dim, multiple faces appear, or you haven't turned far enough, you get direct tips on what to adjust. If the look-away step doesn't pass, your passed forward check stays saved—just tap **Try this step again**.
+  - The live test clearly separates a single screen extension from a confirmed pass past your original timeout. If your system screen timeout is longer than 90 seconds or set to Never, you'll see a note suggesting you turn GazeKeep on first and try it in daily apps later.
+- **Fresh installs default to All apps**: new installs work across most apps out of the box (the main switch stays off until you enable it, and camera apps are always skipped). Upgrades keep your existing app scope and lists, including empty whitelists.
+
+### Improved
+
+- **Clearer power status in Diagnostics**: now distinguishes charging, paused or full while plugged in, unplugged, and power status unknown, and updates right away when you plug or unplug the charger.
+- **Faster response right after enabling or testing**: when using LSPosed and a screen-off countdown is already running, GazeKeep joins that cycle immediately instead of making you wait through another full timeout.
+- **Stricter live test matching**: only a real extension triggered during the current test by the active working mode counts. Touching the screen, leaving the page, turning off the screen, switching working mode, or toggling GazeKeep off immediately stops the test and marks it interrupted.
+
+### Fixed
+
+- **Charging and power-limit misreads**: pausing at an 80% charge limit no longer reads as unplugged, unplugging at 100% no longer keeps the charging exception active, and a stale reading won't overwrite a recent unplug event.
+- **Single read failure breaking refreshes**: if one system status check fails temporarily, the app no longer stops refreshing, crashes, or shuts down a working service, and recovers on the next refresh.
+- **Camera check stalls and false warnings**: camera-in-use, system-disabled, and revoked permission errors stop immediately with a clear reason; back-to-back checks no longer mistake brief close delays for camera contention; an auxiliary lens error on multi-camera phones no longer breaks front-camera checks; and leftover frames after a check ends no longer stall the flow.
+- **Setup guide and main switch state bugs**: opening the guide without camera permission no longer marks the check as passed, re-granting camera access no longer skips the check, and a previous keep-awake timer can no longer re-enable GazeKeep after you turn the main switch off.
+
+## Setup
+
+- Root environment: enable the module in LSPosed, select System Framework in scope, reboot, then return to the app to confirm the bridge is ready (updates to the module also require a reboot for the new hook to take effect).
+- Non-root environment: enable the GazeKeep service in system Accessibility settings, or start Shizuku and grant GazeKeep permission, then return to the app to confirm the working mode is ready. On Android 13 and later, if the Accessibility toggle is grayed out with “Restricted setting”, open App info, tap the top-right menu to allow restricted settings, then return to Accessibility settings.
+- First-time setup: open the guide from the Home prompt, Settings → Setup guide, or Diagnostics → Open setup guide. Allow camera access, tap **Start check** once to complete both gaze checks, confirm your working mode, and run a quick live test (or enable GazeKeep now and observe it in daily apps later). Fresh installs default to All apps (camera apps are always skipped); switch to Whitelist only or Blacklist in Settings if you prefer per-app control, or restore a backup via Settings → Import settings. If keep-awake skips or stops unexpectedly, open Diagnostics to see the cause and jump to fixes.
+- Background battery policy: on Xiaomi / HyperOS, tap **Background activity** in Settings and choose No restrictions (the system force-stops GazeKeep when changing this policy; reopen it once afterward). On OPPO / OnePlus / realme, vivo / iQOO, Samsung, and Huawei / Honor, tap **Background activity** to open App info and allow unrestricted background usage per the on-screen hint.
+
+### Tuning Tips
+
+| Setting                 | Default                             | Recommendation                                                                                                         |
+| :---------------------- | :---------------------------------- | :--------------------------------------------------------------------------------------------------------------------- |
+| Detection lead time     | 8 s                                 | Choose 5 s, 8 s, or custom 0–60 s. Increase on devices with slower camera startup or quick dimming                     |
+| Sensitivity             | Standard: facing forward, eyes open | Standard requires facing forward with eyes open; switch to Relaxed if reflective glasses make eye detection unstable   |
+| Maximum keep-awake time | 30 min                              | Recommended as a safeguard if you fall asleep; customizable or set to unlimited                                        |
+| No limit while charging | Off                                 | Turn on for long plugged-in reading sessions; unplugging restores the cap and looking away still lets the screen sleep |
+| Active apps             | All apps (fresh install)            | Ready out of the box (camera apps are still skipped); switch to Whitelist only to limit checks to selected apps        |
+| Pause on Battery Saver  | On                                  | Automatically yields camera and keep-awake while system Battery Saver is active                                        |
+| Low battery threshold   | 15% or below                        | Pauses keep-awake while unplugged at or below the threshold; resumes automatically when charging                       |
+| Pause when face down    | On                                  | Keep on for normal use; turn off in sufficient light if you often read lying flat holding the phone overhead           |
+| Detailed logs           | Off                                 | Turn on only while troubleshooting; keeps the last 24 hours and clears immediately when turned off                     |
+
 # v1.2.0
 
 ## Changelog

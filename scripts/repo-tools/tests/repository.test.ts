@@ -120,6 +120,121 @@ describe("仓库文档与架构守卫", { concurrency: 4 }, () => {
     assert.match((await f.check("check-architecture.ts")).stderr, /模块与边界规则不一致/);
   });
 
+  test("架构检查阻断 App 主进程无条件 android.util.Log 并放行受控日志与 xposed", async (t) => {
+    const f = fixture(t);
+    const modules = [
+      "android",
+      "e2e",
+      "shared",
+      "core",
+      "engine",
+      "backend:a11y",
+      "backend:shizuku",
+      "backend:lsposed",
+      "xposed",
+      "bridge:protocol",
+      "hidden-api-stubs",
+    ];
+    f.write("apps/app/settings.gradle.kts", modules.map((m) => `include(":${m}")`).join("\n"));
+    for (const m of modules) f.write(`apps/app/${m.replaceAll(":", "/")}/build.gradle.kts`, "");
+
+    // xposed 模块、测试源码与已登记且受 debugLogEnabled 门控的 Log.d 应放行。
+    f.write(
+      "apps/app/xposed/src/main/kotlin/cn/rainafter/app/gazekeep/xposed/Hook.kt",
+      'package cn.rainafter.app.gazekeep.xposed\nimport android.util.Log\nfun run() { Log.w("Tag", "ok") }\n',
+    );
+    f.write(
+      "apps/app/android/src/test/kotlin/cn/rainafter/app/gazekeep/ProbeTest.kt",
+      'package cn.rainafter.app.gazekeep\nimport android.util.Log\nfun test() { Log.w("Tag", "ok") }\n',
+    );
+    f.write(
+      "apps/app/android/src/main/kotlin/cn/rainafter/app/gazekeep/runtime/BackendSession.kt",
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) { if (debugLogEnabled) Log.d("Tag", "ok") }\n',
+    );
+    assert.equal((await f.check("check-architecture.ts")).status, 0);
+
+    // 未登记的 App 主进程生产文件写入 android.util.Log 必须被阻断。
+    f.write(
+      "apps/app/android/src/main/kotlin/cn/rainafter/app/gazekeep/controller/Probe.kt",
+      'package cn.rainafter.app.gazekeep.controller\nimport android.util.Log\nfun fail() { Log.w("Probe", "boom") }\n',
+    );
+    const unallowed = await f.check("check-architecture.ts");
+    assert.notEqual(unallowed.status, 0);
+    assert.match(unallowed.stderr, /android\.util\.Log/);
+
+    // 清理未登记文件后，已登记文件中使用 Log.w 或缺少 debugLogEnabled 门控也必须被阻断。
+    rmSync(join(f.root, "apps/app/android/src/main/kotlin/cn/rainafter/app/gazekeep/controller/Probe.kt"));
+    f.write(
+      "apps/app/android/src/main/kotlin/cn/rainafter/app/gazekeep/runtime/BackendSession.kt",
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) { if (debugLogEnabled) Log.w("Tag", "bad") }\n',
+    );
+    const badLevel = await f.check("check-architecture.ts");
+    assert.notEqual(badLevel.status, 0);
+    assert.match(badLevel.stderr, /仅允许受 debugLogEnabled 门控的 Log\.d/);
+
+    f.write(
+      "apps/app/android/src/main/kotlin/cn/rainafter/app/gazekeep/runtime/BackendSession.kt",
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log() { Log.d("Tag", "ungated") }\n',
+    );
+    const ungated = await f.check("check-architecture.ts");
+    assert.notEqual(ungated.status, 0);
+    assert.match(ungated.stderr, /debugLogEnabled/);
+
+    // 同文件存在 debugLogEnabled 标识符但调用未受肯定门控保护时，必须逐调用点精准阻断。
+    const bypassCases = [
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) { Log.d("Tag", "ungated") }\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) {\n  if (debugLogEnabled) { Log.d("Tag", "ok") }\n  Log.d("Tag", "leaked")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) {\n  if (!debugLogEnabled) Log.d("Tag", "inverted")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean, force: Boolean) {\n  if (debugLogEnabled || force) Log.d("Tag", "weakened")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) {\n  if (debugLogEnabled) { Unit } else { Log.d("Tag", "else") }\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) {\n  if (debugLogEnabled) Unit\n  Log.d("Tag", "next-stmt")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log() {\n  // if (debugLogEnabled)\n  Log.d("Tag", "comment-spoof")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log as SysLog\nfun log(debugLogEnabled: Boolean) {\n  if (debugLogEnabled) SysLog.d("Tag", "aliased")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) {\n  Log\n    .d("Tag", "multiline-ungated")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) {\n  if (debugLogEnabled) Log\n    .w("Tag", "multiline-warn")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log() {\n  if (Log.d("Tag", "ungated-in-cond") > 0) {}\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) {\n  if (Log.d("Tag", "before-gate") > 0 && debugLogEnabled) {}\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) {\n  if (debugLogEnabled && Log.d("Tag", "in-cond") > 0) {}\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log.d\nfun log() {\n  d("Tag", "direct-member-import")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log.*\nfun log() {\n  d("Tag", "wildcard-member-import")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) {\n  if (debugLogEnabled) Log.println(Log.ERROR, "Tag", "println-banned")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log() {\n  val message = "result=${Log.d("Tag", "template-ungated")}"\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log() {\n  val message = """result=${Log.d("Tag", "raw-template-ungated")}"""\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log() {\n  val message = "nested=${run { Log.d("Tag", "nested-template-ungated") }}"\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log() {\n  Log.`e`("Tag", "backtick-method")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log() {\n  `Log`.`d`("Tag", "backtick-ungated")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log.`d`\nfun log() {\n  d("Tag", "backtick-member-import")\n}\n',
+    ];
+    for (const sample of bypassCases) {
+      f.write("apps/app/android/src/main/kotlin/cn/rainafter/app/gazekeep/runtime/BackendSession.kt", sample);
+      const result = await f.check("check-architecture.ts");
+      assert.notEqual(result.status, 0, `未门控或绕过场景应被阻断：\n${sample}`);
+    }
+
+    // 多行块门控、合取门控与单行 if 门控应正常放行。
+    f.write(
+      "apps/app/android/src/main/kotlin/cn/rainafter/app/gazekeep/runtime/BackendSession.kt",
+      [
+        "package cn.rainafter.app.gazekeep.runtime",
+        "import android.util.Log",
+        "fun log(config: Config, extra: Boolean) {",
+        '  val literalText = "Log.d(\\"Tag\\", \\"not-a-call\\")"',
+        '  val escapedTemplate = "\\${Log.d(\\"Tag\\", \\"escaped\\")}"',
+        '  if (config.debugLogEnabled) Log.d("Tag", "single-line")',
+        "  if (config.debugLogEnabled && extra) {",
+        '    val msg = "multi-line"',
+        '    Log.d("Tag", msg)',
+        '    if (Log.d("Tag", "outer-gated-cond") > 0) {}',
+        '    val gatedTpl = "ok=${Log.d("Tag", "gated-tpl")}"',
+        "  }",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    const gatedOk = await f.check("check-architecture.ts");
+    assert.equal(gatedOk.status, 0, gatedOk.stderr);
+  });
+
   test("双语聚合 CHANGELOG 校验版本配对、章节结构与提取指定版本", async (t) => {
     const f = fixture(t);
     f.docs();

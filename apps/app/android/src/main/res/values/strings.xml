@@ -1,19 +1,19 @@
 <resources>
     <string name="app_name" translatable="false">GazeKeep</string>
     <string name="xposed_description">注视屏幕时延后熄屏；看不清或离开时按系统超时熄屏。</string>
-    <string name="alert_backend_unavailable">保亮后端不可用，请打开设置检查。</string>
-    <string name="alert_camera_permission_lost">相机权限不可用，本轮不会保亮。</string>
-    <string name="alert_camera_unavailable">相机暂时不可用，本轮不会保亮。</string>
-    <string name="alert_backend_failed">保亮后端未响应，请打开设置检查。</string>
+    <string name="alert_backend_unavailable">当前工作方式不可用，请打开设置检查。</string>
+    <string name="alert_camera_permission_lost">相机权限不可用，本次不会延长亮屏。</string>
+    <string name="alert_camera_unavailable">前置相机暂不可用，本次不会延长亮屏。</string>
+    <string name="alert_backend_failed">工作方式未响应，请打开设置检查。</string>
     <string name="alert_title">注视保亮需要处理</string>
     <string name="notification_service_channel">注视保亮</string>
     <string name="notification_alert_channel">注视保亮提醒</string>
     <string name="notification_service_title">注视保亮运行中</string>
-    <string name="notification_service_waiting">正在等待系统超时</string>
+    <string name="notification_service_waiting">正在等待熄屏前检测</string>
     <string name="tile_state_needs_camera">需要相机权限</string>
-    <string name="tile_state_needs_self_test">需先完成自检</string>
+    <string name="tile_state_needs_self_test">需完成相机检测</string>
     <string name="tile_state_off">已关闭</string>
-    <string name="tile_state_waiting_backend">等待后端就绪</string>
+    <string name="tile_state_waiting_backend">等待工作方式就绪</string>
     <string name="tile_state_running">运行中 · %1$s</string>
     <string name="tile_backend_lsposed">LSPosed</string>
     <string name="tile_backend_shizuku">Shizuku</string>

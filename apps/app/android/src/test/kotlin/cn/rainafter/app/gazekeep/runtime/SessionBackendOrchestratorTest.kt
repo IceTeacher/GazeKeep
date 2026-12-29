@@ -261,6 +261,54 @@ class SessionBackendOrchestratorTest {
   }
 
   @Test
+  fun switchTransitionPropagatesCancellationDuringForceReleaseWithoutAssigningOrStartingOracle() = runBlocking {
+    val forceReleaseEntered = CompletableDeferred<Unit>()
+    val forceReleaseGate = CompletableDeferred<Unit>()
+    val previous = object : KeepAwakeBackend {
+      override val id = BackendId.Accessibility
+      override val readiness = MutableStateFlow<Readiness>(Readiness.Ready)
+      override suspend fun extend(token: ExtendToken) = ExtendResult.Done
+      override suspend fun release() = Unit
+      override suspend fun forceRelease() {
+        forceReleaseEntered.complete(Unit)
+        forceReleaseGate.await()
+      }
+      override suspend fun attach() = Unit
+      override suspend fun detach() = Unit
+    }
+    var assigned = false
+    var oracleStarted = false
+    var caughtCancellation = false
+
+    val job = launch {
+      try {
+        BackendSession.switchBackendTransition(
+          previous = previous,
+          target = null,
+          stopOracles = {},
+          submitEvent = {},
+          awaitDisabled = {},
+          quiesceEffects = {},
+          assignBackend = { assigned = true },
+          awaitSelected = {},
+          startOracle = { oracleStarted = true },
+        )
+      } catch (error: kotlinx.coroutines.CancellationException) {
+        caughtCancellation = true
+        throw error
+      }
+    }
+
+    forceReleaseEntered.await()
+    job.cancel()
+    job.join()
+
+    assertTrue(caughtCancellation, "forceRelease 挂起取消时必须透传 CancellationException")
+    assertFalse(assigned, "取消后绝不可执行 assignBackend")
+    assertFalse(oracleStarted, "取消后绝不可启动新的 Oracle")
+  }
+
+  @Test
   fun rapidReadinessBurstDuringSwitchDoesNotCancelTransitionOrSkipFallback() = runBlocking {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     val shizuku = FakeBackend(BackendId.Shizuku, Readiness.Ready)

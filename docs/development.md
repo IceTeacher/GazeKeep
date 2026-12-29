@@ -35,6 +35,37 @@
   - 描述推荐采用「动词 + 名词 + 效果/目的」结构（如 `feat(android): ✨ 新增系统快捷设置磁贴以支持一键启停`）。
 - **代码格式与静态检查**：UTF-8、LF、2 空格缩进、行宽 120。Kotlin 由 `ktlint` 按 `.editorconfig` 检查；TS/JS/Astro/CSS/HTML/MD/JSON/YAML 由根配置 `.oxfmtrc.json`（`oxfmt`）与 `.oxlintrc.json`（`oxlint`，警告即阻断）检查；XML 只验语法不格式化。仓库脚本使用 Node 原生类型剥离直接运行 `.ts`（只用可擦除语法，相对导入带 `.ts` 后缀）。Lefthook `pre-commit` 仅检查暂存文件。
 
+## 分支模型、PR 拆分与发布工作流
+
+为避免按整个版本号攒出巨型 PR 导致审查稀释、多轮串行返工与历史碎片化，仓库采用「`dev` 切片持续集成 → 独立封版 → `dev → main` 晋升发布 → `hotfix` 分轨维护」四阶段工作流：
+
+### 分支职责与合入策略
+
+| 分支类型                                                                    | 职责边界                                               | 目标分支与合入策略                                                                                                                                     |
+| --------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **`main`**                                                                  | 生产真源（线上官网生产态与最新可发版基线）             | 仅接受 `dev → main` 发布 PR（**必须 Merge Commit**，保持与 `dev` 同树以复用 `ci-changes.ts` 缓存）、`hotfix/*` 与独立官网/文档直出 PR                  |
+| **`dev`**                                                                   | 下版本持续集成轨道（自动触发 `web-preview` 预览）      | 接收各个功能与修复切片 PR；**开发期内不升版本号、不写正式 `CHANGELOG`**                                                                                |
+| **主题切片** `feat/*`、`fix/*`、`refactor/*`、`perf/*`、`docs/*`、`chore/*` | 单个可独立验证的工作包（WP）或独立问题                 | 合入 `dev`；**默认使用 Squash and Merge**（每小 PR 固定 1 条干净提交）；若确需保留 2～4 条分层原子提交，合入前必须折叠本 PR 内部所有自修与评审补丁提交 |
+| **封版筹备** `release/vX.Y.Z`                                               | 版本全部 WP 合入 `dev` 且实机验收就绪后的收口 PR       | 合入 `dev`；仅更新 `versionCode`/`versionName`、双语 `CHANGELOG` 与 [实测基线](plans/todo.md)                                                          |
+| **热修复** `hotfix/vX.Y.Z-*`                                                | 线上正式版出现紧急 P0/P1 且 `dev` 已有下版本未完成代码 | 从 `main`（或对应发布 tag）拉出，PR 合入 `main` 发补丁版后，立即回合或 cherry-pick 至 `dev`                                                            |
+
+### PR 拆分准则与自动卫生检查
+
+1. **按垂直工作包（WP）切片，不按版本打包**：版本规划阶段即按依赖顺序划定独立 PR，底层可靠性修复、大型 UI 视觉迭代、仓库工具/Skill 沉淀与封版升号必须拆分为独立 PR。
+2. **体量与混杂守卫**：`pipeline.yml` 的 `repo` 阶段会在每个 `pull_request` 上运行 [check-pr-hygiene.ts](../scripts/repo-tools/scripts/check-pr-hygiene.ts)（软告警，输出至 Actions Summary 与 `::warning::`，不阻断紧急合并），对以下四类高风险信号给出提示：
+   - **功能与升号混杂**：同 PR 修改 `versionCode`/`versionName` 且改动超过 5 个业务源码文件（小型热修复除外）；
+   - **生产源码体量超阈值**：排除测试、文档与截图后的生产源码净改动超过 `1,200` 行或 `25` 个文件；
+   - **高频自修碎片提交**：非合并提交数 ≥ 10 且存在单个源码文件被 ≥ 4 个提交反复修改；
+   - **业务与仓库工具混杂**：应用/官网业务源码与 `scripts/repo-tools/` 或 Skills 规范改造混在同一 PR。
+     （`dev → main` 晋升 PR 自动豁免拆分告警，仅提醒使用 Merge Commit。）
+
+### 四阶段发布闭环
+
+1. **切片开发（多小 PR → `dev`）**：每个 WP 独立开 PR 评审合并至 `dev`，变更摘要暂记在对应 `docs/plans/vX.Y.Z.md`，不触碰 `versionName` 与 `docs/CHANGELOG(.en).md`。
+2. **封版筹备（`release/vX.Y.Z` → `dev`）**：确认版本范围稳定后单开极小封版 PR，统一升级 `apps/app/android/build.gradle.kts` 版本号、补全双语更新日志与 `docs/plans/todo.md`，跑通全仓门禁。
+3. **正式发布（`dev → main` + `vX.Y.Z` tag）**：以 **Merge Commit** 合入 `main`（自动命中同树复用并部署官网生产），待 `main` 流水线绿灯后在 `main` 推送 `vX.Y.Z` tag 触发 `release.yml` 签发四架构 APK 并发布 GitHub Pre-release。
+4. **转正与维护**：真机覆盖安装验收通过后将 Pre-release 转为正式版，自动触发 `lsposed-repo.yml` 同步至模块仓库；线上紧急问题走 `hotfix/* → main → dev` 闭环。
+
 ## 测试策略与十二条必守不变量
 
 ### 风险驱动验证原则

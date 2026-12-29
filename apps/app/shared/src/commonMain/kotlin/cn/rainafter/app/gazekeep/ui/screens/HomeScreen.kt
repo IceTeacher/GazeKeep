@@ -68,7 +68,6 @@ import gazekeep.shared.generated.resources.home_info_app_version
 import gazekeep.shared.generated.resources.home_info_backend_status
 import gazekeep.shared.generated.resources.home_info_camera_selftest
 import gazekeep.shared.generated.resources.home_info_device_model
-import gazekeep.shared.generated.resources.home_info_fingerprint
 import gazekeep.shared.generated.resources.home_outcome_aborted_camera
 import gazekeep.shared.generated.resources.home_outcome_aborted_other
 import gazekeep.shared.generated.resources.home_outcome_extend_skipped
@@ -170,6 +169,10 @@ internal fun HomeScreen(
                 { onNavigate(SettingsScreen.Diagnostics) }
               } else {
                 null
+              }
+
+              UiNotice.RefreshDegraded -> {
+                { controller.refresh() }
               }
             },
           )
@@ -413,10 +416,6 @@ private fun SystemInfoCard(state: ControllerState) {
     BasicComponent(
       title = stringResource(Res.string.home_info_device_model),
       summary = state.systemInfo.deviceModel,
-    )
-    BasicComponent(
-      title = stringResource(Res.string.home_info_fingerprint),
-      summary = state.systemInfo.systemFingerprint,
     )
   }
 }

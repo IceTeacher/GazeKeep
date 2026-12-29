@@ -7,8 +7,10 @@ import cn.rainafter.app.gazekeep.core.model.AppFilterMode
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.BackendLock
 import cn.rainafter.app.gazekeep.core.model.GazeConfig
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
 import cn.rainafter.app.gazekeep.core.model.Readiness
 import cn.rainafter.app.gazekeep.core.model.SetupStep
+import cn.rainafter.app.gazekeep.core.model.isLowBatteryProtected
 import cn.rainafter.app.gazekeep.core.policy.SkipReason
 
 enum class DiagnosticCheckId {
@@ -48,7 +50,7 @@ data class DiagnosticInput(
   val recoveryStates: Map<BackendId, BackendRecoveryState> = emptyMap(),
   val cameraAvailability: CameraAvailabilityStatus = CameraAvailabilityStatus.Unknown,
   val batteryPercent: Int? = null,
-  val isCharging: Boolean? = null,
+  val powerConnection: PowerConnectionState = PowerConnectionState.Unknown,
   val powerSaveMode: Boolean? = null,
   val lastRecord: DecisionRecord? = null,
   val lastRecovery: BackendRecoveryRecord? = null,
@@ -117,10 +119,11 @@ object DiagnosticEvaluator {
     )
   }
 
-  private fun isLowBatteryBlocked(input: DiagnosticInput): Boolean = input.config.lowBatteryThreshold > 0 &&
-    input.isCharging == false &&
-    input.batteryPercent != null &&
-    input.batteryPercent <= input.config.lowBatteryThreshold
+  private fun isLowBatteryBlocked(input: DiagnosticInput): Boolean = isLowBatteryProtected(
+    lowBatteryThreshold = input.config.lowBatteryThreshold,
+    batteryPercent = input.batteryPercent,
+    connection = input.powerConnection,
+  )
 
   private fun resolveScopeHitStatus(config: GazeConfig, record: DecisionRecord?): ScopeHitStatus {
     if (record == null) return ScopeHitStatus.NoRecord

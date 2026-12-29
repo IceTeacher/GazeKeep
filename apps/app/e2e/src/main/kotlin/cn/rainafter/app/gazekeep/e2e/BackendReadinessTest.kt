@@ -19,8 +19,9 @@ class BackendReadinessTest {
 
   @Test
   fun accessibilityReadinessMatchesSystemSetting() {
-    val enabled = session.shell("settings get secure enabled_accessibility_services")
-      .contains("$PACKAGE/cn.rainafter.app.gazekeep.backend.a11y.GazeA11yService")
+    val enabledServices = session.shell("settings get secure enabled_accessibility_services")
+    val enabled = enabledServices.contains("$PACKAGE/cn.rainafter.app.gazekeep.backend.a11y.GazeA11yService") ||
+      enabledServices.contains("$PACKAGE/.backend.a11y.GazeA11yService")
     session.launch()
     session.openSettingsTab()
     session.tap(session.label("settings_backend"))

@@ -195,6 +195,41 @@ class UiNoticePolicyTest {
   }
 
   @Test
+  fun refreshDegradedShowsWhenReadinessIsStaleAndFailed() {
+    assertEquals(
+      UiNotice.RefreshDegraded,
+      resolveUiNotice(
+        loaded = true,
+        readinessLoaded = true,
+        saveFailed = false,
+        cameraGranted = true,
+        selfTestPassed = true,
+        config = GazeConfig(enabled = true),
+        backends = readyBackends,
+        activeBackend = BackendId.Shizuku,
+        readinessFresh = false,
+        refreshFailed = true,
+      ),
+    )
+    // 就绪状态新鲜时，即使次级探针失败也不应误报为刷新降级而遮盖真实配置提示。
+    assertEquals(
+      UiNotice.NeedsCamera,
+      resolveUiNotice(
+        loaded = true,
+        readinessLoaded = true,
+        saveFailed = false,
+        cameraGranted = false,
+        selfTestPassed = false,
+        config = GazeConfig(),
+        backends = readyBackends,
+        activeBackend = null,
+        readinessFresh = true,
+        refreshFailed = true,
+      ),
+    )
+  }
+
+  @Test
   fun needsSessionBackendSyncDetectsReadyProbeWhileRuntimeIsNeedsSetupOrLowerPriority() {
     // Auto 模式：探针发现 Shizuku 已就绪但运行态仍是 NeedsSetup（活跃为 null）。
     assertTrue(

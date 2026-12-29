@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import type { TestProject } from "vitest/node";
+import { loadChangelog } from "../../src/features/changelog/changelog.ts";
 
 /** meta 为头部 `<meta>` 的 property/name → content 映射，供分享元数据断言；scripts 为头部外链脚本的属性表。 */
 export type RenderedPage = {
@@ -15,6 +16,7 @@ declare module "vitest" {
   export interface ProvidedContext {
     pages: Record<"zh" | "en", RenderedPage>;
     changelogPages: Record<"zh" | "en", RenderedPage>;
+    changelogVersions: string[];
     compatibilityPages: Record<"zh" | "en", RenderedPage>;
   }
 }
@@ -97,6 +99,10 @@ export default async function setup(project: TestProject) {
       zh: await render("zh", "changelog/"),
       en: await render("en", "changelog/"),
     });
+    project.provide(
+      "changelogVersions",
+      loadChangelog("zh").map((entry) => entry.version),
+    );
     project.provide("compatibilityPages", {
       zh: await render("zh", "compatibility/"),
       en: await render("en", "compatibility/"),

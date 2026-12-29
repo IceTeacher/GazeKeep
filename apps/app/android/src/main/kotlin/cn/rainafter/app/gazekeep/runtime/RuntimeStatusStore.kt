@@ -8,14 +8,19 @@ import cn.rainafter.app.gazekeep.core.engine.toLastOutcome
 import cn.rainafter.app.gazekeep.core.model.Attention
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.Readiness
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.concurrent.atomic.AtomicLong
 
 data class RuntimeStatus(
   val running: Boolean = false,
   val serviceStartedAtUptime: Long? = null,
   val backend: BackendId? = null,
+  val activeDeadlineScreenOffAtUptime: Long? = null,
   val backendReadiness: Map<BackendId, Readiness> = emptyMap(),
   val lastDecision: Attention? = null,
   val lastOutcome: LastOutcome? = null,
@@ -34,20 +39,31 @@ object RuntimeStatusStore {
 
   @Volatile private var backendSyncHandler: (() -> Boolean)? = null
 
+  private val nextRecordId = AtomicLong(0L)
   private val mutableStatus = MutableStateFlow(RuntimeStatus())
   val status = mutableStatus.asStateFlow()
+  private val mutableDecisionEvents = MutableSharedFlow<DecisionRecord>(extraBufferCapacity = 16)
+  val decisionEvents: SharedFlow<DecisionRecord> = mutableDecisionEvents.asSharedFlow()
+
+  fun currentRecordId(): Long = nextRecordId.get()
 
   fun publish(status: RuntimeStatus) {
     mutableStatus.value = status
   }
 
-  fun updateRunning(running: Boolean, backend: BackendId?, startedAtUptime: Long? = null) {
+  fun updateRunning(
+    running: Boolean,
+    backend: BackendId?,
+    startedAtUptime: Long? = null,
+    activeDeadlineScreenOffAtUptime: Long? = null,
+  ) {
     mutableStatus.update {
       if (running) {
         it.copy(
           running = true,
           serviceStartedAtUptime = it.serviceStartedAtUptime ?: startedAtUptime,
           backend = backend,
+          activeDeadlineScreenOffAtUptime = activeDeadlineScreenOffAtUptime,
           unexpectedStopDetected = false,
         )
       } else {
@@ -55,6 +71,7 @@ object RuntimeStatusStore {
           running = false,
           serviceStartedAtUptime = null,
           backend = null,
+          activeDeadlineScreenOffAtUptime = null,
           backendReadiness = emptyMap(),
           recoveryStates = emptyMap(),
           shizukuReadiness = null,
@@ -94,14 +111,22 @@ object RuntimeStatusStore {
     }
   }
 
-  fun recordDecisionRecord(record: DecisionRecord) {
+  fun recordDecisionRecord(record: DecisionRecord): DecisionRecord {
+    val assigned = if (record.recordId > 0L) {
+      nextRecordId.accumulateAndGet(record.recordId, ::maxOf)
+      record
+    } else {
+      record.copy(recordId = nextRecordId.incrementAndGet())
+    }
     mutableStatus.update {
       it.copy(
-        lastRecord = record,
-        lastOutcome = record.toLastOutcome(),
-        lastDecision = record.attention ?: it.lastDecision,
+        lastRecord = assigned,
+        lastOutcome = assigned.toLastOutcome(),
+        lastDecision = assigned.attention ?: it.lastDecision,
       )
     }
+    mutableDecisionEvents.tryEmit(assigned)
+    return assigned
   }
 
   fun updateRecoveryState(id: BackendId, state: BackendRecoveryState, record: BackendRecoveryRecord? = null) {
@@ -145,6 +170,7 @@ object RuntimeStatusStore {
     intentionalStop = false
     recoveryRetryHandler = null
     backendSyncHandler = null
+    nextRecordId.set(0L)
     mutableStatus.value = RuntimeStatus()
   }
 }

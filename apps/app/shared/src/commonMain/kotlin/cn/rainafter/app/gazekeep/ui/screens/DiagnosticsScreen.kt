@@ -16,8 +16,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,6 +43,8 @@ import cn.rainafter.app.gazekeep.core.diagnostic.DiagnosticReport
 import cn.rainafter.app.gazekeep.core.diagnostic.ScopeHitStatus
 import cn.rainafter.app.gazekeep.core.model.BackendId
 import cn.rainafter.app.gazekeep.core.model.BackendLock
+import cn.rainafter.app.gazekeep.core.model.BatteryChargeActivity
+import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
 import cn.rainafter.app.gazekeep.core.model.Readiness
 import cn.rainafter.app.gazekeep.ui.components.AppScaffold
 import cn.rainafter.app.gazekeep.ui.components.SettingsGroupTitle
@@ -63,6 +69,7 @@ import cn.rainafter.app.gazekeep.ui.text.recoveryStateText
 import cn.rainafter.app.gazekeep.ui.text.scopeHitStatusLabel
 import gazekeep.shared.generated.resources.Res
 import gazekeep.shared.generated.resources.diag_action_recheck
+import gazekeep.shared.generated.resources.diag_action_verify_gaze
 import gazekeep.shared.generated.resources.diag_backend_auto_mode
 import gazekeep.shared.generated.resources.diag_backend_locked_mode
 import gazekeep.shared.generated.resources.diag_backend_none_active
@@ -84,18 +91,31 @@ import gazekeep.shared.generated.resources.diag_no
 import gazekeep.shared.generated.resources.diag_power_save_off
 import gazekeep.shared.generated.resources.diag_power_save_on
 import gazekeep.shared.generated.resources.diag_power_save_unknown
+import gazekeep.shared.generated.resources.diag_refresh_degraded_summary
+import gazekeep.shared.generated.resources.diag_refresh_degraded_title
 import gazekeep.shared.generated.resources.diag_section_backends
 import gazekeep.shared.generated.resources.diag_section_checks
 import gazekeep.shared.generated.resources.diag_section_environment
 import gazekeep.shared.generated.resources.diag_section_last_decision
 import gazekeep.shared.generated.resources.diag_section_primary
+import gazekeep.shared.generated.resources.diag_section_technical
 import gazekeep.shared.generated.resources.diag_stat_battery_charging
+import gazekeep.shared.generated.resources.diag_stat_battery_connected
+import gazekeep.shared.generated.resources.diag_stat_battery_connection_unknown
 import gazekeep.shared.generated.resources.diag_stat_battery_discharging
+import gazekeep.shared.generated.resources.diag_stat_battery_paused_or_full
 import gazekeep.shared.generated.resources.diag_stat_battery_unknown
+import gazekeep.shared.generated.resources.diag_stat_power_connected
+import gazekeep.shared.generated.resources.diag_stat_power_connected_charging
+import gazekeep.shared.generated.resources.diag_stat_power_connected_paused
+import gazekeep.shared.generated.resources.diag_stat_power_disconnected
+import gazekeep.shared.generated.resources.diag_technical_toggle_hide
+import gazekeep.shared.generated.resources.diag_technical_toggle_show
 import gazekeep.shared.generated.resources.diag_title
 import gazekeep.shared.generated.resources.diag_unexpected_stop_summary
 import gazekeep.shared.generated.resources.diag_unexpected_stop_title
 import gazekeep.shared.generated.resources.diag_yes
+import gazekeep.shared.generated.resources.home_info_fingerprint
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -134,7 +154,7 @@ internal fun DiagnosticsScreen(
         recoveryStates = state.recoveryStates,
         cameraAvailability = state.diagnostics.cameraAvailability,
         batteryPercent = state.diagnostics.batteryPercent,
-        isCharging = state.diagnostics.isCharging,
+        powerConnection = state.diagnostics.powerConnection,
         powerSaveMode = state.diagnostics.powerSaveMode,
         lastRecord = state.lastRecord,
         lastRecovery = state.lastRecovery,
@@ -178,6 +198,21 @@ internal fun DiagnosticsScreen(
           color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
       }
+      if (!state.readinessFresh || state.refreshFailed) {
+        Card(
+          modifier = Modifier.fillMaxWidth(),
+          colors = CardDefaults.defaultColors(
+            color = MiuixTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MiuixTheme.colorScheme.onSurfaceContainerHigh,
+          ),
+        ) {
+          BasicComponent(
+            title = stringResource(Res.string.diag_refresh_degraded_title),
+            summary = stringResource(Res.string.diag_refresh_degraded_summary),
+            onClick = { scope.launch { controller.runDiagnostics() } },
+          )
+        }
+      }
       SettingsGroupTitle(stringResource(Res.string.diag_section_primary))
       DiagnosticsBannerCard(state = state, report = report)
 
@@ -202,11 +237,23 @@ internal fun DiagnosticsScreen(
       ) {
         Text(stringResource(Res.string.diag_action_recheck))
       }
+      if (sampleNotice == null && report.primaryAction != DiagnosticAction.OpenSelfTest &&
+        actions.supportsDiagnostics()
+      ) {
+        Button(
+          onClick = { onNavigate(SettingsScreen.SelfTest) },
+          colors = ButtonDefaults.buttonColors(),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text(stringResource(Res.string.diag_action_verify_gaze))
+        }
+      }
 
       EnvironmentCard(state = state, report = report)
       CoreChecksCard(state = state, checks = report.checks)
       BackendsCard(state = state, checks = report.checks)
       LastDecisionCard(state = state, report = report)
+      TechnicalDetailsCard(state = state)
 
       Spacer(Modifier.height(16.dp))
     }
@@ -339,10 +386,31 @@ private fun EnvironmentCard(state: ControllerState, report: DiagnosticReport) {
   val powerCheck = report.checks.first { it.id == DiagnosticCheckId.PowerState }
 
   val battery = state.diagnostics.batteryPercent
+  val connection = state.diagnostics.powerConnection
+  val activity = state.diagnostics.chargeActivity
   val batteryText = when {
-    battery == null -> stringResource(Res.string.diag_stat_battery_unknown)
-    state.diagnostics.isCharging == true -> stringResource(Res.string.diag_stat_battery_charging, battery)
-    else -> stringResource(Res.string.diag_stat_battery_discharging, battery)
+    battery == null -> when (connection) {
+      PowerConnectionState.Connected -> when (activity) {
+        BatteryChargeActivity.Charging -> stringResource(Res.string.diag_stat_power_connected_charging)
+        BatteryChargeActivity.PausedOrFull -> stringResource(Res.string.diag_stat_power_connected_paused)
+        else -> stringResource(Res.string.diag_stat_power_connected)
+      }
+
+      PowerConnectionState.Disconnected -> stringResource(Res.string.diag_stat_power_disconnected)
+
+      PowerConnectionState.Unknown -> stringResource(Res.string.diag_stat_battery_unknown)
+    }
+
+    connection == PowerConnectionState.Connected -> when (activity) {
+      BatteryChargeActivity.Charging -> stringResource(Res.string.diag_stat_battery_charging, battery)
+      BatteryChargeActivity.PausedOrFull -> stringResource(Res.string.diag_stat_battery_paused_or_full, battery)
+      else -> stringResource(Res.string.diag_stat_battery_connected, battery)
+    }
+
+    connection == PowerConnectionState.Disconnected ->
+      stringResource(Res.string.diag_stat_battery_discharging, battery)
+
+    else -> stringResource(Res.string.diag_stat_battery_connection_unknown, battery)
   }
   val batteryColor = if (powerCheck.reason == DiagnosticReason.GateLowBattery) {
     natureAccentColor(powerCheck.nature)
@@ -384,9 +452,24 @@ private fun EnvironmentCard(state: ControllerState, report: DiagnosticReport) {
         EndValueText(text = powerSaveText, color = powerSaveColor)
       },
     )
+    val scopeColor = when (report.lastForegroundScopeStatus) {
+      ScopeHitStatus.InScope -> natureAccentColor(DiagnosticNature.Success)
+
+      ScopeHitStatus.NotWhitelisted,
+      ScopeHitStatus.Blacklisted,
+      ScopeHitStatus.ForegroundUnknown,
+      -> natureAccentColor(DiagnosticNature.ActionableBlock)
+
+      ScopeHitStatus.NoRecord -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+    }
     BasicComponent(
       title = stringResource(Res.string.diag_env_scope_title),
-      summary = stringResource(scopeHitStatusLabel(report.lastForegroundScopeStatus)),
+      endActions = {
+        EndValueText(
+          text = stringResource(scopeHitStatusLabel(report.lastForegroundScopeStatus)),
+          color = scopeColor,
+        )
+      },
     )
   }
 }
@@ -503,29 +586,6 @@ private fun BackendsCard(state: ControllerState, checks: List<DiagnosticCheckIte
         },
       )
     }
-
-    state.lastRecovery?.let { rec ->
-      val outcomeNature = when (rec.outcome) {
-        BackendRecoveryOutcome.Recovered -> DiagnosticNature.Success
-        BackendRecoveryOutcome.Failed -> DiagnosticNature.ActionableBlock
-        BackendRecoveryOutcome.RateLimited, BackendRecoveryOutcome.Unrecoverable -> DiagnosticNature.SystemFault
-      }
-      BasicComponent(
-        title = stringResource(Res.string.diag_last_recovery_title),
-        summary = stringResource(
-          Res.string.diag_last_recovery_summary,
-          backendName(rec.backend),
-          rec.attempts,
-          rec.triggerReason,
-        ),
-        endActions = {
-          NatureEndBadge(
-            nature = outcomeNature,
-            label = stringResource(recoveryOutcomeLabel(rec.outcome)),
-          )
-        },
-      )
-    }
   }
 }
 
@@ -542,20 +602,6 @@ private fun LastDecisionCard(state: ControllerState, report: DiagnosticReport) {
     } else {
       val entry = report.lastDecisionEntry ?: DiagnosticMapper.fromRecord(record)
       val entryText = diagnosticText(entry.reason)
-      val yesText = stringResource(Res.string.diag_yes)
-      val noText = stringResource(Res.string.diag_no)
-      val timingText = stringResource(
-        Res.string.diag_last_decision_timing,
-        record.latencyMs?.let { "${it}ms" } ?: "-",
-        record.cameraOpenMs?.let { "${it}ms" } ?: "-",
-        record.inferenceMs?.let { "${it}ms" } ?: "-",
-      )
-      val flagsText = stringResource(
-        Res.string.diag_last_decision_flags,
-        if (record.attemptedCamera) yesText else noText,
-        if (record.retriedFastFallback) yesText else noText,
-        if (record.inMaxHoldLimit) yesText else noText,
-      )
 
       BasicComponent(
         title = stringResource(entryText.title),
@@ -564,17 +610,81 @@ private fun LastDecisionCard(state: ControllerState, report: DiagnosticReport) {
           NatureEndBadge(nature = entry.nature)
         },
       )
-      BasicComponent(
-        title = stringResource(Res.string.diag_last_decision_details_title),
-        summary = "$timingText\n$flagsText",
-        endActions = record.backend?.let { backendId ->
-          {
-            EndValueText(
-              text = backendName(backendId),
-              color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+    }
+  }
+}
+
+/** 面向排查问题的工程参数默认折叠收纳，避免向普通用户摊开毫秒耗时、回退标志与系统指纹。 */
+@Composable
+private fun TechnicalDetailsCard(state: ControllerState) {
+  var expanded by rememberSaveable { mutableStateOf(false) }
+  val record = state.lastRecord
+
+  SettingsGroupTitle(stringResource(Res.string.diag_section_technical))
+  Card(modifier = Modifier.fillMaxWidth()) {
+    BasicComponent(
+      title = stringResource(
+        if (expanded) Res.string.diag_technical_toggle_hide else Res.string.diag_technical_toggle_show,
+      ),
+      endActions = {
+        ExpandChevron(expanded = expanded)
+      },
+      onClick = { expanded = !expanded },
+    )
+    if (expanded) {
+      if (record != null) {
+        val yesText = stringResource(Res.string.diag_yes)
+        val noText = stringResource(Res.string.diag_no)
+        val timingText = stringResource(
+          Res.string.diag_last_decision_timing,
+          record.latencyMs?.let { "${it}ms" } ?: "-",
+          record.cameraOpenMs?.let { "${it}ms" } ?: "-",
+          record.inferenceMs?.let { "${it}ms" } ?: "-",
+        )
+        val flagsText = stringResource(
+          Res.string.diag_last_decision_flags,
+          if (record.attemptedCamera) yesText else noText,
+          if (record.retriedFastFallback) yesText else noText,
+          if (record.inMaxHoldLimit) yesText else noText,
+        )
+        BasicComponent(
+          title = stringResource(Res.string.diag_last_decision_details_title),
+          summary = "$timingText\n$flagsText",
+          endActions = record.backend?.let { backendId ->
+            {
+              EndValueText(
+                text = backendName(backendId),
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+              )
+            }
+          },
+        )
+      }
+      state.lastRecovery?.let { rec ->
+        val outcomeNature = when (rec.outcome) {
+          BackendRecoveryOutcome.Recovered -> DiagnosticNature.Success
+          BackendRecoveryOutcome.Failed -> DiagnosticNature.ActionableBlock
+          BackendRecoveryOutcome.RateLimited, BackendRecoveryOutcome.Unrecoverable -> DiagnosticNature.SystemFault
+        }
+        BasicComponent(
+          title = stringResource(Res.string.diag_last_recovery_title),
+          summary = stringResource(
+            Res.string.diag_last_recovery_summary,
+            backendName(rec.backend),
+            rec.attempts,
+            rec.triggerReason,
+          ),
+          endActions = {
+            NatureEndBadge(
+              nature = outcomeNature,
+              label = stringResource(recoveryOutcomeLabel(rec.outcome)),
             )
-          }
-        },
+          },
+        )
+      }
+      BasicComponent(
+        title = stringResource(Res.string.home_info_fingerprint),
+        summary = state.systemInfo.systemFingerprint,
       )
     }
   }
@@ -611,6 +721,33 @@ private fun EndValueText(text: String, color: Color) {
     fontWeight = FontWeight.Medium,
     color = color,
   )
+}
+
+@Composable
+private fun ExpandChevron(expanded: Boolean) {
+  val color = MiuixTheme.colorScheme.onSurfaceVariantActions
+  Canvas(modifier = Modifier.size(14.dp)) {
+    val stroke = 1.8.dp.toPx()
+    val w = size.width
+    val h = size.height
+    val topY = if (expanded) h * 0.64f else h * 0.36f
+    val tipY = if (expanded) h * 0.36f else h * 0.64f
+    val midX = w * 0.5f
+    drawLine(
+      color = color,
+      start = androidx.compose.ui.geometry.Offset(w * 0.20f, topY),
+      end = androidx.compose.ui.geometry.Offset(midX, tipY),
+      strokeWidth = stroke,
+      cap = androidx.compose.ui.graphics.StrokeCap.Round,
+    )
+    drawLine(
+      color = color,
+      start = androidx.compose.ui.geometry.Offset(midX, tipY),
+      end = androidx.compose.ui.geometry.Offset(w * 0.80f, topY),
+      strokeWidth = stroke,
+      cap = androidx.compose.ui.graphics.StrokeCap.Round,
+    )
+  }
 }
 
 private fun DiagnosticNature.toBannerGlyph(): StatusBannerGlyph = when (this) {

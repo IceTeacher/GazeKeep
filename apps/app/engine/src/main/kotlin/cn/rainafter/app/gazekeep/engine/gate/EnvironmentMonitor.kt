@@ -35,12 +35,9 @@ internal class EnvironmentMonitor(context: Context) :
   private val window = SensorWindow(SystemClock::uptimeMillis)
   private val available = ConcurrentHashMap<String, Boolean>()
   private val cameraIds = runCatching { cameras?.cameraIdList?.toList().orEmpty() }.getOrDefault(emptyList())
-  private val frontIds = runCatching {
-    cameras?.cameraIdList?.filter {
-      cameras.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) ==
-        CameraCharacteristics.LENS_FACING_FRONT
-    }.orEmpty()
-  }.getOrDefault(emptyList())
+  private val frontIds = resolveFrontCameraIds(cameraIds) { id ->
+    cameras?.getCameraCharacteristics(id)?.get(CameraCharacteristics.LENS_FACING)
+  }
   private val proximityRange = sensors?.getDefaultSensor(Sensor.TYPE_PROXIMITY)?.maximumRange
 
   @Volatile private var interactive = false
