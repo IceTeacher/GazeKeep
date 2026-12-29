@@ -42,8 +42,281 @@ const DEBUG_LOG_ALLOWED_FILES = new Set([
   "apps/app/android/src/main/kotlin/cn/rainafter/app/gazekeep/runtime/BackendSession.kt",
   "apps/app/engine/src/main/kotlin/cn/rainafter/app/gazekeep/engine/runtime/DefaultEngineEffectRunner.kt",
 ]);
-const ANDROID_LOG_USAGE = /\bandroid\.util\.Log\b|\bLog\.(?:v|d|i|w|e|wtf)\(/;
-const NON_DEBUG_LOG_CALL = /\bLog\.(?:v|i|w|e|wtf)\(/;
+const ANDROID_LOG_USAGE = /\bandroid\s*\.\s*util\s*\.\s*Log\b|\bLog\s*\.\s*(?:v|d|i|w|e|wtf)\s*\(/;
+const ANDROID_LOG_ALIAS = /^\s*import\s+android\.util\.Log\s+as\b/m;
+const ANDROID_LOG_REF = /\b(?:android\s*\.\s*util\s*\.\s*)?Log\s*::/;
+const NON_DEBUG_LOG_CALL = /\bLog\s*\.\s*(?:v|i|w|e|wtf)\s*\(/;
+
+/** 剥离 Kotlin 注释与字符串字面量，保持换行符数量不变以确保行号精确。 */
+function stripKotlinCommentsAndStrings(content: string): string {
+  const out: string[] = [];
+  let i = 0;
+  while (i < content.length) {
+    const ch = content[i];
+    const next = content[i + 1];
+    if (ch === "/" && next === "/") {
+      out.push(" ", " ");
+      i += 2;
+      while (i < content.length && content[i] !== "\n") {
+        out.push(" ");
+        i++;
+      }
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      let depth = 1;
+      out.push(" ", " ");
+      i += 2;
+      while (i < content.length && depth > 0) {
+        if (content[i] === "/" && content[i + 1] === "*") {
+          depth++;
+          out.push(" ", " ");
+          i += 2;
+        } else if (content[i] === "*" && content[i + 1] === "/") {
+          depth--;
+          out.push(" ", " ");
+          i += 2;
+        } else {
+          out.push(content[i] === "\n" ? "\n" : " ");
+          i++;
+        }
+      }
+      continue;
+    }
+    if (ch === '"' && next === '"' && content[i + 2] === '"') {
+      out.push('"', '"', '"');
+      i += 3;
+      while (i < content.length) {
+        if (content[i] === '"' && content[i + 1] === '"' && content[i + 2] === '"') {
+          out.push('"', '"', '"');
+          i += 3;
+          break;
+        }
+        out.push(content[i] === "\n" ? "\n" : " ");
+        i++;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      out.push('"');
+      i++;
+      while (i < content.length) {
+        if (content[i] === "\\" && i + 1 < content.length) {
+          out.push(" ", content[i + 1] === "\n" ? "\n" : " ");
+          i += 2;
+          continue;
+        }
+        if (content[i] === '"') {
+          out.push('"');
+          i++;
+          break;
+        }
+        out.push(content[i] === "\n" ? "\n" : " ");
+        i++;
+      }
+      continue;
+    }
+    if (ch === "'") {
+      out.push("'");
+      i++;
+      while (i < content.length) {
+        if (content[i] === "\\" && i + 1 < content.length) {
+          out.push(" ", " ");
+          i += 2;
+          continue;
+        }
+        if (content[i] === "'") {
+          out.push("'");
+          i++;
+          break;
+        }
+        out.push(content[i] === "\n" ? "\n" : " ");
+        i++;
+      }
+      continue;
+    }
+    out.push(ch);
+    i++;
+  }
+  return out.join("");
+}
+
+interface Token {
+  text: string;
+  line: number;
+}
+
+function tokenizeKotlin(stripped: string): Token[] {
+  const tokens: Token[] = [];
+  const pattern = /\n|&&|\|\||==|!=|\?\.|\?:|::|[A-Za-z_]\w*|[{}();.,!+\-*/<>:?=&|]/g;
+  let line = 1;
+  for (const match of stripped.matchAll(pattern)) {
+    const text = match[0];
+    if (text === "\n") {
+      tokens.push({ text, line });
+      line++;
+    } else {
+      tokens.push({ text, line });
+    }
+  }
+  return tokens;
+}
+
+function unwrapOuterParens(items: string[]): string[] {
+  let start = 0;
+  let end = items.length;
+  while (end - start >= 2 && items[start] === "(" && items[end - 1] === ")") {
+    let depth = 0;
+    let wrapsAll = true;
+    for (let i = start; i < end - 1; i++) {
+      if (items[i] === "(") depth++;
+      else if (items[i] === ")") depth--;
+      if (depth === 0) {
+        wrapsAll = false;
+        break;
+      }
+    }
+    if (!wrapsAll) break;
+    start++;
+    end--;
+  }
+  return items.slice(start, end);
+}
+
+/** 仅认可肯定形式的 debugLogEnabled 合取条件（拒绝取反、|| 弱化与非条件标识符）。 */
+function isPositiveDebugGate(rawCond: string[]): boolean {
+  const cond = unwrapOuterParens(rawCond.filter((t) => t !== "\n"));
+  if (cond.length === 0) return false;
+  const clauses: string[][] = [];
+  let current: string[] = [];
+  let depth = 0;
+  for (const tok of cond) {
+    if (tok === "(") depth++;
+    else if (tok === ")") depth--;
+    else if (depth === 0 && tok === "||") return false;
+    else if (depth === 0 && tok === "&&") {
+      clauses.push(current);
+      current = [];
+      continue;
+    }
+    current.push(tok);
+  }
+  clauses.push(current);
+  const positivePattern = /^(?:[A-Za-z_]\w*(?:\.|(?:\?\.)))*debugLogEnabled(?:==true)?$/;
+  return clauses.some((clause) => positivePattern.test(unwrapOuterParens(clause).join("")));
+}
+
+function nextNonNewline(tokens: Token[], index: number): Token | undefined {
+  for (let j = index; j < tokens.length; j++) if (tokens[j].text !== "\n") return tokens[j];
+  return undefined;
+}
+
+/** 在已登记的调试日志文件中，逐调用点检查每处 Log.d 是否受 debugLogEnabled 肯定条件门控。 */
+function findUngatedDebugLogLines(stripped: string): number[] {
+  const tokens = tokenizeKotlin(stripped);
+  const ungatedLines: number[] = [];
+  const blockStack: boolean[] = [];
+  let pendingBlockGate: boolean | null = null;
+  let singleStmtActive = false;
+  let singleStmtStarted = false;
+  let singleStmtParenDepth = 0;
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (tok.text === "\n") {
+      if (singleStmtActive && singleStmtStarted && singleStmtParenDepth === 0) {
+        const upcoming = nextNonNewline(tokens, i + 1)?.text;
+        if (upcoming !== "." && upcoming !== "?." && upcoming !== "+" && upcoming !== "?:") {
+          singleStmtActive = false;
+          singleStmtStarted = false;
+        }
+      }
+      continue;
+    }
+
+    if (tok.text === "if") {
+      const open = nextNonNewline(tokens, i + 1);
+      if (open?.text === "(") {
+        const openIdx = tokens.indexOf(open, i + 1);
+        let depth = 0;
+        let closeIdx = -1;
+        for (let j = openIdx; j < tokens.length; j++) {
+          if (tokens[j].text === "(") depth++;
+          else if (tokens[j].text === ")") {
+            depth--;
+            if (depth === 0) {
+              closeIdx = j;
+              break;
+            }
+          }
+        }
+        if (closeIdx > openIdx) {
+          const gate = isPositiveDebugGate(tokens.slice(openIdx + 1, closeIdx).map((t) => t.text));
+          const afterCond = nextNonNewline(tokens, closeIdx + 1);
+          if (afterCond?.text === "{") {
+            pendingBlockGate = gate;
+          } else {
+            singleStmtActive = gate;
+            singleStmtStarted = false;
+            singleStmtParenDepth = 0;
+          }
+          i = closeIdx;
+          continue;
+        }
+      }
+    }
+
+    if (tok.text === "else") {
+      pendingBlockGate = null;
+      singleStmtActive = false;
+      singleStmtStarted = false;
+      singleStmtParenDepth = 0;
+      continue;
+    }
+
+    if (tok.text === "{") {
+      blockStack.push(pendingBlockGate ?? false);
+      pendingBlockGate = null;
+      singleStmtActive = false;
+      singleStmtStarted = false;
+      singleStmtParenDepth = 0;
+      continue;
+    }
+
+    if (tok.text === "}") {
+      blockStack.pop();
+      singleStmtActive = false;
+      singleStmtStarted = false;
+      singleStmtParenDepth = 0;
+      continue;
+    }
+
+    if (singleStmtActive) {
+      if (tok.text === ";" && singleStmtParenDepth === 0) {
+        singleStmtActive = false;
+        singleStmtStarted = false;
+        continue;
+      }
+      singleStmtStarted = true;
+      if (tok.text === "(") singleStmtParenDepth++;
+      else if (tok.text === ")") singleStmtParenDepth = Math.max(0, singleStmtParenDepth - 1);
+    }
+
+    if (tok.text === "Log") {
+      const dot = nextNonNewline(tokens, i + 1);
+      const dotIdx = dot ? tokens.indexOf(dot, i + 1) : -1;
+      const method = dot?.text === "." ? nextNonNewline(tokens, dotIdx + 1) : undefined;
+      const methodIdx = method ? tokens.indexOf(method, dotIdx + 1) : -1;
+      const open = method?.text === "d" ? nextNonNewline(tokens, methodIdx + 1) : undefined;
+      if (open?.text === "(") {
+        const isGated = blockStack.some(Boolean) || singleStmtActive;
+        if (!isGated) ungatedLines.push(tok.line);
+      }
+    }
+  }
+  return ungatedLines;
+}
+
 export function violations(root: string) {
   const android = join(root, "apps/app");
   const errors: string[] = [];
@@ -76,22 +349,35 @@ export function violations(root: string) {
           errors.push(`${rel}:${i + 1}: 越界导入 ${imported}`);
       });
       if (module !== "xposed") {
+        const stripped = stripKotlinCommentsAndStrings(content);
         const allowDebugLog = DEBUG_LOG_ALLOWED_FILES.has(rel);
-        let sawLogUsage = false;
-        lines.forEach((line, i) => {
-          const code = line.replace(/\/\/.*$/, "");
-          if (!ANDROID_LOG_USAGE.test(code)) return;
-          sawLogUsage = true;
-          if (!allowDebugLog) {
-            errors.push(
-              `${rel}:${i + 1}: App 主进程生产代码禁止直接写入 android.util.Log（请改用 DecisionLogs 或在登记的 debugLogEnabled 门控文件内使用 Log.d）`,
-            );
-          } else if (NON_DEBUG_LOG_CALL.test(code)) {
-            errors.push(`${rel}:${i + 1}: 已登记的调试日志文件仅允许受 debugLogEnabled 门控的 Log.d`);
+        if (ANDROID_LOG_ALIAS.test(stripped) || ANDROID_LOG_REF.test(stripped)) {
+          errors.push(`${rel}: 禁止对 android.util.Log 使用导入别名或函数引用绕过隐私日志守卫`);
+        }
+        const reportMatches = (pattern: RegExp, message: (lineNo: number) => string) => {
+          const globalPattern = new RegExp(pattern.source, "g");
+          for (const match of stripped.matchAll(globalPattern)) {
+            const lineNo = stripped.slice(0, match.index ?? 0).split("\n").length;
+            errors.push(message(lineNo));
           }
-        });
-        if (allowDebugLog && sawLogUsage && !/\bdebugLogEnabled\b/.test(content))
-          errors.push(`${rel}: 已登记的调试日志文件使用 android.util.Log 时必须受 debugLogEnabled 门控`);
+        };
+        if (!allowDebugLog) {
+          reportMatches(
+            ANDROID_LOG_USAGE,
+            (lineNo) =>
+              `${rel}:${lineNo}: App 主进程生产代码禁止直接写入 android.util.Log（请改用 DecisionLogs 或在登记的 debugLogEnabled 门控文件内使用 Log.d）`,
+          );
+        } else {
+          reportMatches(
+            NON_DEBUG_LOG_CALL,
+            (lineNo) => `${rel}:${lineNo}: 已登记的调试日志文件仅允许受 debugLogEnabled 门控的 Log.d`,
+          );
+          for (const lineNo of findUngatedDebugLogLines(stripped)) {
+            errors.push(
+              `${rel}:${lineNo}: 已登记的调试日志文件中每处 Log.d 调用都必须直接受 debugLogEnabled 肯定条件门控`,
+            );
+          }
+        }
       }
     }
   }

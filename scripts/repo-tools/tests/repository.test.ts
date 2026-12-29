@@ -179,6 +179,44 @@ describe("仓库文档与架构守卫", { concurrency: 4 }, () => {
     const ungated = await f.check("check-architecture.ts");
     assert.notEqual(ungated.status, 0);
     assert.match(ungated.stderr, /debugLogEnabled/);
+
+    // 同文件存在 debugLogEnabled 标识符但调用未受肯定门控保护时，必须逐调用点精准阻断。
+    const bypassCases = [
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) { Log.d("Tag", "ungated") }\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) {\n  if (debugLogEnabled) { Log.d("Tag", "ok") }\n  Log.d("Tag", "leaked")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) {\n  if (!debugLogEnabled) Log.d("Tag", "inverted")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean, force: Boolean) {\n  if (debugLogEnabled || force) Log.d("Tag", "weakened")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) {\n  if (debugLogEnabled) { Unit } else { Log.d("Tag", "else") }\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) {\n  if (debugLogEnabled) Unit\n  Log.d("Tag", "next-stmt")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log() {\n  // if (debugLogEnabled)\n  Log.d("Tag", "comment-spoof")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log as SysLog\nfun log(debugLogEnabled: Boolean) {\n  if (debugLogEnabled) SysLog.d("Tag", "aliased")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) {\n  Log\n    .d("Tag", "multiline-ungated")\n}\n',
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) {\n  if (debugLogEnabled) Log\n    .w("Tag", "multiline-warn")\n}\n',
+    ];
+    for (const sample of bypassCases) {
+      f.write("apps/app/android/src/main/kotlin/cn/rainafter/app/gazekeep/runtime/BackendSession.kt", sample);
+      const result = await f.check("check-architecture.ts");
+      assert.notEqual(result.status, 0, `未门控或绕过场景应被阻断：\n${sample}`);
+    }
+
+    // 多行块门控、合取门控与单行 if 门控应正常放行。
+    f.write(
+      "apps/app/android/src/main/kotlin/cn/rainafter/app/gazekeep/runtime/BackendSession.kt",
+      [
+        "package cn.rainafter.app.gazekeep.runtime",
+        "import android.util.Log",
+        "fun log(config: Config, extra: Boolean) {",
+        '  if (config.debugLogEnabled) Log.d("Tag", "single-line")',
+        "  if (config.debugLogEnabled && extra) {",
+        '    val msg = "multi-line"',
+        '    Log.d("Tag", msg)',
+        "  }",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    const gatedOk = await f.check("check-architecture.ts");
+    assert.equal(gatedOk.status, 0, gatedOk.stderr);
   });
 
   test("双语聚合 CHANGELOG 校验版本配对、章节结构与提取指定版本", async (t) => {
