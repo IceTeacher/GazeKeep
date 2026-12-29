@@ -125,6 +125,7 @@ import gazekeep.shared.generated.resources.settings_power_save_pause_summary
 import gazekeep.shared.generated.resources.settings_ready
 import gazekeep.shared.generated.resources.settings_self_test
 import gazekeep.shared.generated.resources.settings_sensitivity
+import gazekeep.shared.generated.resources.settings_sensitivity_summary
 import gazekeep.shared.generated.resources.settings_standard
 import gazekeep.shared.generated.resources.settings_title
 import gazekeep.shared.generated.resources.settings_unlimited_hold_charging
@@ -164,11 +165,11 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-private fun StartSettingIcon(imageVector: ImageVector) {
+private fun StartSettingIcon(imageVector: ImageVector, enabled: Boolean = true) {
   Icon(
     imageVector = imageVector,
     contentDescription = null,
-    tint = MiuixTheme.colorScheme.onSurface,
+    tint = MiuixTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f),
     modifier = Modifier
       .padding(end = 8.dp)
       .size(24.dp),
@@ -359,13 +360,7 @@ internal fun SettingsTabScreen(
           OverlayDropdownPreference(
             modifier = Modifier.showcaseAnchor(ShowcaseKeys.SENSITIVITY),
             title = stringResource(Res.string.settings_sensitivity),
-            summary = stringResource(
-              if (state.config.sensitivity == Sensitivity.Standard) {
-                Res.string.settings_standard
-              } else {
-                Res.string.settings_loose
-              },
-            ),
+            summary = stringResource(Res.string.settings_sensitivity_summary),
             startAction = { StartSettingIcon(MiuixIcons.Tune) },
             items = listOf(
               stringResource(Res.string.settings_standard),
@@ -422,7 +417,7 @@ internal fun SettingsTabScreen(
                 Res.string.settings_unlimited_hold_charging_disabled_summary
               },
             ),
-            startAction = { StartSettingIcon(MiuixIcons.Stopwatch) },
+            startAction = { StartSettingIcon(MiuixIcons.Stopwatch, enabled = canExemptChargingHold) },
             enabled = canExemptChargingHold,
             checked = state.config.unlimitedHoldWhileCharging && canExemptChargingHold,
             onCheckedChange = { enabled ->
@@ -439,7 +434,7 @@ internal fun SettingsTabScreen(
                 Res.string.settings_hide_camera_indicator_disabled_summary
               },
             ),
-            startAction = { StartSettingIcon(MiuixIcons.Lock) },
+            startAction = { StartSettingIcon(MiuixIcons.Lock, enabled = canHideCameraIndicator) },
             enabled = canHideCameraIndicator,
             checked = state.config.hideCameraIndicator && canHideCameraIndicator,
             onCheckedChange = { enabled ->

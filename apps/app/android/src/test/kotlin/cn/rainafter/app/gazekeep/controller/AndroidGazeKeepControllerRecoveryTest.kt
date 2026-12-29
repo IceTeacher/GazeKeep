@@ -35,6 +35,8 @@ import cn.rainafter.app.gazekeep.ui.contract.UiNotice
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -43,6 +45,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowLog
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -418,6 +421,49 @@ class AndroidGazeKeepControllerRecoveryTest {
 
       runSuspendWithMainPump { store.completeSelfTest() }
       awaitState(controller) { it.selfTestPassed && it.notice == null }
+    } finally {
+      controller.close()
+    }
+  }
+
+  @Test
+  fun beginSelfTestDoesNotMarkAlreadyPassedWhenCameraPermissionIsRevoked() {
+    RuntimeStatusStore.resetForTest()
+    val context = RuntimeEnvironment.getApplication()
+    val store = ConfigStore(context).apply {
+      runBlocking(Dispatchers.IO) {
+        resetForTest()
+        completeSelfTest()
+      }
+    }
+    var cameraGranted = false
+    val controller = AndroidGazeKeepController(
+      context = context,
+      store = store,
+      ownership = CaptureOwnershipCoordinator(),
+      readinessReader = {
+        readiness(cameraGranted = cameraGranted, shizuku = Readiness.Ready)
+      },
+      reconfigureAction = {},
+      stopAction = {},
+      cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
+      powerStateReader = { PowerSnapshot() },
+      retryRateLimitedBackends = { false },
+      uptimeClock = { 10_000L },
+      attachSystemListeners = false,
+      syncIndicator = {},
+      selfTestFactory = fakeSelfTestFactory(store),
+    )
+    try {
+      awaitState(controller) { it.loaded && it.selfTestPassed && !it.cameraGranted }
+      runSuspendWithMainPump { controller.beginSelfTest() }
+      assertEquals(cn.rainafter.app.gazekeep.core.policy.AutoCameraPhase.Idle, controller.selfTest.value.phase)
+
+      // 撤销后重新授予相机权限，向导进入待开始态而非直接跳过检测。
+      cameraGranted = true
+      controller.refresh()
+      awaitState(controller) { it.cameraGranted }
+      assertEquals(cn.rainafter.app.gazekeep.core.policy.AutoCameraPhase.Idle, controller.selfTest.value.phase)
     } finally {
       controller.close()
     }
@@ -1184,6 +1230,487 @@ class AndroidGazeKeepControllerRecoveryTest {
         it.diagnostics.batteryPercent == 100 &&
           it.diagnostics.powerConnection == PowerConnectionState.Disconnected
       }
+    } finally {
+      controller.close()
+    }
+  }
+
+  @Test
+  fun captureSelfTestDoesNotOpenCameraIfPausedOrCancelledWhileProbingReadiness() {
+    fun runScenario(interruptAction: (AndroidGazeKeepController) -> Unit, failureMessage: String) {
+      RuntimeStatusStore.resetForTest()
+      val context = RuntimeEnvironment.getApplication()
+      val store = ConfigStore(context).apply {
+        runBlocking(Dispatchers.IO) {
+          resetForTest()
+          update { GazeConfig(enabled = false, backendLock = BackendLock.Auto) }
+        }
+      }
+      val ownership = CaptureOwnershipCoordinator()
+      var captureCalls = 0
+      val probeStarted = CompletableDeferred<Unit>()
+      val probeGate = CompletableDeferred<Unit>()
+
+      val controller = AndroidGazeKeepController(
+        context = context,
+        store = store,
+        ownership = ownership,
+        readinessReader = {
+          probeStarted.complete(Unit)
+          probeGate.await()
+          readiness(cameraGranted = true, shizuku = Readiness.Ready)
+        },
+        reconfigureAction = {},
+        stopAction = {},
+        cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
+        powerStateReader = { PowerSnapshot() },
+        retryRateLimitedBackends = { false },
+        uptimeClock = { 80_000L },
+        attachSystemListeners = false,
+        syncIndicator = {},
+        selfTestFactory = { scope, coordinatorOwnership ->
+          SelfTestCoordinator(
+            scope = scope,
+            frameSource = object : FrameSource {
+              override suspend fun capture(plan: CapturePlan, onFrame: (ImageProxy) -> Boolean): CaptureOutcome {
+                captureCalls++
+                return CaptureOutcome.Completed
+              }
+              override fun close() = Unit
+            },
+            classifier = object : FrameClassifier {
+              override suspend fun classify(image: ImageProxy, sensitivity: Sensitivity): FrameVerdict =
+                FrameVerdict.Looking
+              override fun close() = Unit
+            },
+            savePassed = {},
+            clock = { 1_000L },
+            ownership = coordinatorOwnership,
+            delayFn = {},
+          )
+        },
+      )
+      try {
+        awaitState(controller) { it.loaded }
+        val callerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        try {
+          val job = callerScope.launch { controller.captureSelfTest() }
+          val deadline = System.currentTimeMillis() + 3_000L
+          while (!probeStarted.isCompleted && System.currentTimeMillis() < deadline) {
+            pumpMain()
+            Thread.sleep(10L)
+          }
+          assertTrue(probeStarted.isCompleted, "captureSelfTest 应先进入 readinessReader 挂起")
+          interruptAction(controller)
+          probeGate.complete(Unit)
+          while (!job.isCompleted && System.currentTimeMillis() < deadline + 3_000L) {
+            pumpMain()
+            Thread.sleep(10L)
+          }
+          assertEquals(0, captureCalls, failureMessage)
+          assertFalse(ownership.isSelfTestActive())
+        } finally {
+          callerScope.cancel()
+        }
+      } finally {
+        probeGate.complete(Unit)
+        controller.close()
+      }
+    }
+
+    runScenario(
+      interruptAction = { it.pauseSelfTest() },
+      failureMessage = "挂起期间锁屏/退后台后绝不可在后台开启前摄",
+    )
+    runScenario(
+      interruptAction = { it.cancelSelfTest() },
+      failureMessage = "挂起期间离开向导取消后绝不可再开启前摄",
+    )
+  }
+
+  @Test
+  fun slowStaleRefreshNeverOverwritesNewerDiagnosticsReadinessSnapshot() {
+    RuntimeStatusStore.resetForTest()
+    val context = RuntimeEnvironment.getApplication()
+    val store = createStore(enabled = false)
+    val slowRefreshEntered = CompletableDeferred<Unit>()
+    val slowRefreshGate = CompletableDeferred<Unit>()
+    var callCount = 0
+
+    val controller = AndroidGazeKeepController(
+      context = context,
+      store = store,
+      ownership = CaptureOwnershipCoordinator(),
+      readinessReader = {
+        val current = ++callCount
+        if (current == 1) {
+          slowRefreshEntered.complete(Unit)
+          slowRefreshGate.await()
+          readiness(cameraGranted = false, shizuku = Readiness.NeedsSetup(SetupStep.StartShizuku))
+        } else {
+          readiness(cameraGranted = true, shizuku = Readiness.Ready)
+        }
+      },
+      reconfigureAction = {},
+      stopAction = {},
+      cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
+      powerStateReader = { PowerSnapshot() },
+      retryRateLimitedBackends = { false },
+      uptimeClock = { 85_000L },
+      attachSystemListeners = false,
+      syncIndicator = {},
+      selfTestFactory = fakeSelfTestFactory(store),
+    )
+    try {
+      awaitState(controller) { it.loaded }
+      controller.refresh()
+      val deadline = System.currentTimeMillis() + 3_000L
+      while (!slowRefreshEntered.isCompleted && System.currentTimeMillis() < deadline) {
+        pumpMain()
+        Thread.sleep(10L)
+      }
+
+      // 在慢速 refresh 挂起期间，runDiagnostics 拿到较新的已授权 + Shizuku Ready 快照。
+      runSuspendWithMainPump { controller.runDiagnostics() }
+      assertTrue(controller.state.value.cameraGranted)
+      assertEquals(Readiness.Ready, controller.state.value.backends[BackendId.Shizuku])
+
+      // 放行旧的慢速 refresh，绝不可用过时快照覆写最新状态。
+      slowRefreshGate.complete(Unit)
+      repeat(20) {
+        pumpMain()
+        Thread.sleep(10L)
+      }
+      assertTrue(controller.state.value.cameraGranted, "过时 refresh 快照不得覆盖较新的 cameraGranted=true")
+      assertEquals(Readiness.Ready, controller.state.value.backends[BackendId.Shizuku])
+    } finally {
+      slowRefreshGate.complete(Unit)
+      controller.close()
+    }
+  }
+
+  @Test
+  fun startLiveVerificationRefreshesStaleReadinessWhenEnabledAndRespectsCancelDuringSuspend() {
+    RuntimeStatusStore.resetForTest()
+    val context = RuntimeEnvironment.getApplication()
+    val store = ConfigStore(context).apply {
+      runBlocking(Dispatchers.IO) {
+        resetForTest()
+        completeSelfTest()
+        update {
+          GazeConfig(
+            enabled = true,
+            backendLock = BackendLock.Auto,
+            appFilterMode = cn.rainafter.app.gazekeep.core.model.AppFilterMode.All,
+          )
+        }
+      }
+    }
+    RuntimeStatusStore.updateRunning(running = true, backend = BackendId.Shizuku, startedAtUptime = 1_000L)
+    var probeCalls = 0
+    val probeEntered = CompletableDeferred<Unit>()
+    val probeGate = CompletableDeferred<Unit>()
+
+    val controller = AndroidGazeKeepController(
+      context = context,
+      store = store,
+      ownership = CaptureOwnershipCoordinator(),
+      readinessReader = {
+        probeCalls++
+        if (probeCalls == 1) {
+          probeEntered.complete(Unit)
+          probeGate.await()
+        }
+        readiness(cameraGranted = true, shizuku = Readiness.Ready)
+      },
+      reconfigureAction = {},
+      stopAction = {},
+      cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
+      powerStateReader = { PowerSnapshot() },
+      retryRateLimitedBackends = { false },
+      uptimeClock = { 90_000L },
+      attachSystemListeners = false,
+      syncIndicator = {},
+      selfTestFactory = fakeSelfTestFactory(store),
+    )
+    try {
+      awaitState(controller) { it.loaded && it.config.enabled && !it.readinessFresh }
+      val callerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+      try {
+        // 1. 已启用但 readinessFresh=false 时挂起探测，期间取消实测，探测返回后绝不可再启动实测。
+        val firstJob = callerScope.launch { controller.startLiveVerification() }
+        val deadline = System.currentTimeMillis() + 3_000L
+        while (!probeEntered.isCompleted && System.currentTimeMillis() < deadline) {
+          pumpMain()
+          Thread.sleep(10L)
+        }
+        controller.cancelLiveVerification()
+        probeGate.complete(Unit)
+        while (!firstJob.isCompleted && System.currentTimeMillis() < deadline + 3_000L) {
+          pumpMain()
+          Thread.sleep(10L)
+        }
+        assertEquals(
+          cn.rainafter.app.gazekeep.core.policy.LiveVerifyStatus.Idle,
+          controller.state.value.liveVerify.status,
+        )
+
+        // 2. 再次触发且未取消时，主动刷新就绪度后正常进入实测等待态。
+        runSuspendWithMainPump { controller.startLiveVerification() }
+        awaitState(controller) {
+          it.liveVerify.status == cn.rainafter.app.gazekeep.core.policy.LiveVerifyStatus.WaitingReceipt
+        }
+      } finally {
+        callerScope.cancel()
+      }
+    } finally {
+      probeGate.complete(Unit)
+      controller.close()
+    }
+  }
+
+  @Test
+  fun indicatorProbeFailureDegradesOptionalCapabilityWithoutBlockingEnableOrRecovery() {
+    RuntimeStatusStore.resetForTest()
+    val context = RuntimeEnvironment.getApplication()
+    val store = createStore(enabled = false)
+    var indicatorChecked = true
+    var indicatorReady = true
+    var reconfigureCalls = 0
+    val syncedStates = mutableListOf<Boolean>()
+
+    val controller = AndroidGazeKeepController(
+      context = context,
+      store = store,
+      ownership = CaptureOwnershipCoordinator(),
+      readinessReader = {
+        BackendReadinessSnapshot(
+          cameraGranted = true,
+          backends = mapOf(
+            BackendId.Lsposed to Readiness.Ready,
+            BackendId.Shizuku to Readiness.NeedsSetup(SetupStep.StartShizuku),
+            BackendId.Accessibility to Readiness.NeedsSetup(SetupStep.EnableAccessibilityService),
+          ),
+          hideCameraIndicatorReady = indicatorReady,
+          cameraPermissionChecked = true,
+          indicatorChecked = indicatorChecked,
+          failedBackends = emptySet(),
+        )
+      },
+      reconfigureAction = { reconfigureCalls++ },
+      stopAction = {},
+      cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
+      powerStateReader = { PowerSnapshot() },
+      retryRateLimitedBackends = { false },
+      uptimeClock = { 95_000L },
+      attachSystemListeners = false,
+      syncIndicator = { syncedStates += it },
+      selfTestFactory = fakeSelfTestFactory(store),
+    )
+    try {
+      awaitState(controller) { it.loaded }
+      controller.refresh()
+      awaitState(controller) { it.readinessFresh && it.hideCameraIndicatorReady }
+
+      // 绿点可选能力探测失败：仅降级该可选能力本身（hideCameraIndicatorReady -> false），不污染全局就绪度也不阻断启用。
+      indicatorChecked = false
+      indicatorReady = false
+      controller.refresh()
+      awaitState(controller) { !it.hideCameraIndicatorReady }
+      assertTrue(controller.state.value.readinessFresh)
+      assertFalse(controller.state.value.refreshFailed)
+      assertNull(controller.state.value.notice)
+
+      runSuspendWithMainPump { controller.setEnabled(true) }
+      awaitState(controller) { it.config.enabled && it.readinessFresh && !it.refreshFailed }
+      assertTrue(reconfigureCalls >= 1)
+      assertFalse(controller.state.value.hideCameraIndicatorReady)
+
+      // 下次探测恢复后，可选能力恢复就绪。
+      indicatorChecked = true
+      indicatorReady = true
+      controller.refresh()
+      awaitState(controller) { it.hideCameraIndicatorReady && it.readinessFresh }
+    } finally {
+      controller.close()
+    }
+
+    // 冷启动首次探测即遇到 indicatorChecked = false 时，同样不得阻断 setEnabled(true)。
+    val coldStore = createStore(enabled = false)
+    val coldController = AndroidGazeKeepController(
+      context = context,
+      store = coldStore,
+      ownership = CaptureOwnershipCoordinator(),
+      readinessReader = {
+        BackendReadinessSnapshot(
+          cameraGranted = true,
+          backends = mapOf(
+            BackendId.Lsposed to Readiness.Ready,
+            BackendId.Shizuku to Readiness.NeedsSetup(SetupStep.StartShizuku),
+            BackendId.Accessibility to Readiness.NeedsSetup(SetupStep.EnableAccessibilityService),
+          ),
+          hideCameraIndicatorReady = false,
+          cameraPermissionChecked = true,
+          indicatorChecked = false,
+          failedBackends = emptySet(),
+        )
+      },
+      reconfigureAction = {},
+      stopAction = {},
+      cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
+      powerStateReader = { PowerSnapshot() },
+      retryRateLimitedBackends = { false },
+      uptimeClock = { 96_000L },
+      attachSystemListeners = false,
+      syncIndicator = {},
+      selfTestFactory = fakeSelfTestFactory(coldStore),
+    )
+    try {
+      awaitState(coldController) { it.loaded }
+      runSuspendWithMainPump { coldController.setEnabled(true) }
+      awaitState(coldController) { it.config.enabled && it.readinessFresh && !it.refreshFailed }
+      assertFalse(coldController.state.value.hideCameraIndicatorReady)
+    } finally {
+      coldController.close()
+    }
+  }
+
+  @Test
+  fun unrelatedBackendFailureDoesNotBlockEnableWhileLockedOrCameraFailureStillBlocks() {
+    RuntimeStatusStore.resetForTest()
+    val context = RuntimeEnvironment.getApplication()
+    val store = createStore(enabled = false)
+    var captureCalls = 0
+    var snapshot = BackendReadinessSnapshot(
+      cameraGranted = true,
+      backends = mapOf(
+        BackendId.Lsposed to Readiness.Ready,
+        BackendId.Shizuku to Readiness.Unavailable("shizuku_query_failed"),
+        BackendId.Accessibility to Readiness.NeedsSetup(SetupStep.EnableAccessibilityService),
+      ),
+      hideCameraIndicatorReady = false,
+      cameraPermissionChecked = true,
+      indicatorChecked = true,
+      failedBackends = setOf(BackendId.Shizuku),
+    )
+
+    val controller = AndroidGazeKeepController(
+      context = context,
+      store = store,
+      ownership = CaptureOwnershipCoordinator(),
+      readinessReader = { snapshot },
+      reconfigureAction = {},
+      stopAction = {},
+      cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
+      powerStateReader = { PowerSnapshot() },
+      retryRateLimitedBackends = { false },
+      uptimeClock = { 98_000L },
+      attachSystemListeners = false,
+      syncIndicator = {},
+      selfTestFactory = { scope, coordinatorOwnership ->
+        SelfTestCoordinator(
+          scope = scope,
+          frameSource = object : FrameSource {
+            override suspend fun capture(plan: CapturePlan, onFrame: (ImageProxy) -> Boolean): CaptureOutcome {
+              captureCalls++
+              return CaptureOutcome.Completed
+            }
+            override fun close() = Unit
+          },
+          classifier = object : FrameClassifier {
+            override suspend fun classify(image: ImageProxy, sensitivity: Sensitivity): FrameVerdict =
+              FrameVerdict.Looking
+            override fun close() = Unit
+          },
+          savePassed = {},
+          clock = { 1_000L },
+          ownership = coordinatorOwnership,
+          delayFn = {},
+        )
+      },
+    )
+    try {
+      awaitState(controller) { it.loaded }
+      // 1. Auto 模式下 LSPosed 已就绪，仅无关的 Shizuku 探测失败：保留 refreshFailed 给诊断页，但不阻断核心启用。
+      controller.refresh()
+      awaitState(controller) { it.refreshFailed && it.backends[BackendId.Lsposed] == Readiness.Ready }
+      assertTrue(controller.state.value.readinessFresh)
+      assertNull(controller.state.value.notice)
+      runSuspendWithMainPump { controller.setEnabled(true) }
+      awaitState(controller) { it.config.enabled }
+
+      // 2. 锁定到探测失败的 Shizuku 后，核心就绪度降级：阻断启用，但仅依赖相机权限的自检仍可正常启动。
+      runSuspendWithMainPump {
+        controller.setEnabled(false)
+        controller.updateConfig { it.copy(backendLock = BackendLock.Shizuku) }
+      }
+      awaitState(controller) {
+        !it.config.enabled && it.config.backendLock == BackendLock.Shizuku && !it.readinessFresh
+      }
+      assertEquals(UiNotice.RefreshDegraded, controller.state.value.notice)
+      runSuspendWithMainPump { controller.setEnabled(true) }
+      assertFalse(controller.state.value.config.enabled)
+
+      runSuspendWithMainPump { controller.captureSelfTest() }
+      assertTrue(captureCalls >= 1, "相机权限已确认时，锁定后端探测失败不应阻断相机自检")
+
+      // 3. 相机权限探测失败时（即使历史 cameraGranted=true），必须同时阻断启用与相机自检。
+      val capturesBeforeCameraFailure = captureCalls
+      snapshot = snapshot.copy(cameraGranted = false, cameraPermissionChecked = false)
+      controller.refresh()
+      awaitState(controller) { !it.readinessFresh && it.refreshFailed }
+      runSuspendWithMainPump { controller.setEnabled(true) }
+      assertFalse(controller.state.value.config.enabled)
+      runSuspendWithMainPump { controller.captureSelfTest() }
+      assertEquals(capturesBeforeCameraFailure, captureCalls, "相机权限探测失败时不得沿用旧缓存打开相机")
+    } finally {
+      controller.close()
+    }
+  }
+
+  @Test
+  fun probeAndControllerErrorsNeverEmitUnconditionalSystemLogs() {
+    ShadowLog.clear()
+    RuntimeStatusStore.resetForTest()
+    val context = RuntimeEnvironment.getApplication()
+    val store = createStore(enabled = false)
+    val launchedUncaught = CompletableDeferred<Unit>()
+
+    val controller = AndroidGazeKeepController(
+      context = context,
+      store = store,
+      ownership = CaptureOwnershipCoordinator(),
+      readinessReader = { throw IllegalStateException("readiness exploded") },
+      reconfigureAction = {},
+      stopAction = {},
+      cameraAvailabilityProbe = { throw IllegalStateException("camera probe exploded") },
+      powerStateReader = { throw SecurityException("power probe exploded") },
+      retryRateLimitedBackends = { false },
+      uptimeClock = { 99_000L },
+      attachSystemListeners = false,
+      syncIndicator = { throw IllegalStateException("indicator sync exploded") },
+      selfTestFactory = { scope, ownership ->
+        scope.launch {
+          launchedUncaught.complete(Unit)
+          throw IllegalStateException("uncaught coroutine error")
+        }
+        fakeSelfTestFactory(store)(scope, ownership)
+      },
+    )
+    try {
+      awaitState(controller) { it.loaded }
+      runSuspendWithMainPump { launchedUncaught.await() }
+      controller.refresh()
+      awaitState(controller) { it.refreshFailed && !it.readinessFresh }
+      pumpMain()
+      assertTrue(
+        ShadowLog.getLogsForTag("GazeKeepProbe").isEmpty(),
+        "探针异常在默认关闭调试日志时不得写入系统 logcat",
+      )
+      assertTrue(
+        ShadowLog.getLogsForTag("GazeKeepController").isEmpty(),
+        "控制器未捕获协程异常在默认关闭调试日志时不得写入系统 logcat",
+      )
     } finally {
       controller.close()
     }

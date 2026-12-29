@@ -176,9 +176,11 @@ private object DemoController : GazeKeepController {
   override suspend fun setEnabled(enabled: Boolean) {
     updateConfig { it.copy(enabled = enabled) }
   }
-  override suspend fun beginSelfTest() {}
+  override suspend fun beginSelfTest(forceReset: Boolean) {}
   override suspend fun captureSelfTest() {}
   override fun cancelSelfTest() {}
+  override suspend fun startLiveVerification() {}
+  override fun cancelLiveVerification() {}
   override fun clearLogs() {}
   override fun refreshLogs() {}
   override fun refresh() {}

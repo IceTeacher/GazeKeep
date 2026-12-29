@@ -51,6 +51,9 @@ interface PlatformActions {
   /** 当前宿主是否提供运行诊断页。 */
   fun supportsDiagnostics(): Boolean = false
   fun openSystemPowerSettings() {}
+  fun openDisplaySettings() {}
+  fun openHomeLauncher() {}
+  fun isReducedMotionEnabled(): Boolean = false
 
   @Composable fun HandleBack(enabled: Boolean, onBack: () -> Unit)
 

@@ -13,9 +13,11 @@ interface GazeKeepController {
   fun reportConfigExportResult(result: ConfigTransferResult)
   fun clearBackupNotice(token: Long)
   suspend fun setEnabled(enabled: Boolean)
-  suspend fun beginSelfTest()
+  suspend fun beginSelfTest(forceReset: Boolean = false)
   suspend fun captureSelfTest()
   fun cancelSelfTest()
+  suspend fun startLiveVerification() {}
+  fun cancelLiveVerification() {}
   fun clearLogs()
   fun refreshLogs()
   fun refresh()

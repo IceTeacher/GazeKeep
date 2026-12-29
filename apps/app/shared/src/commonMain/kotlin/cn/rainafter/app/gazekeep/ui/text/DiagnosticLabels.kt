@@ -453,13 +453,13 @@ internal fun recoveryStateText(state: BackendRecoveryState?): String = when (sta
   null, BackendRecoveryState.Idle -> stringResource(Res.string.diag_recovery_idle)
 
   is BackendRecoveryState.Reconnecting ->
-    stringResource(Res.string.diag_recovery_reconnecting, state.attempt, state.reason)
+    stringResource(Res.string.diag_recovery_reconnecting, state.attempt)
 
   is BackendRecoveryState.Recovered ->
     stringResource(Res.string.diag_recovery_recovered, state.attempts)
 
   is BackendRecoveryState.RateLimited ->
-    stringResource(Res.string.diag_recovery_rate_limited, state.failedAttempts, state.reason)
+    stringResource(Res.string.diag_recovery_rate_limited, state.failedAttempts)
 
   is BackendRecoveryState.Unrecoverable -> {
     val stepText = stringResource(

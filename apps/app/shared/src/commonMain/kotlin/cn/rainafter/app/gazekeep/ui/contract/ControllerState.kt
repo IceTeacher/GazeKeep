@@ -12,6 +12,10 @@ import cn.rainafter.app.gazekeep.core.model.GazeConfig
 import cn.rainafter.app.gazekeep.core.model.PowerConnectionState
 import cn.rainafter.app.gazekeep.core.model.Readiness
 import cn.rainafter.app.gazekeep.core.model.toLegacyBoolean
+import cn.rainafter.app.gazekeep.core.policy.AutoCameraPhase
+import cn.rainafter.app.gazekeep.core.policy.CameraBlockReason
+import cn.rainafter.app.gazekeep.core.policy.CameraHintReason
+import cn.rainafter.app.gazekeep.core.policy.LiveVerifyState
 
 enum class AppListLoadState { NotLoaded, Loading, Loaded, Failed }
 
@@ -48,7 +52,13 @@ data class LogEntry(
 
 data class SelfTestState(
   val step: SelfTestStep = SelfTestStep.Looking,
+  val phase: AutoCameraPhase = AutoCameraPhase.Idle,
+  val lookingPassed: Boolean = false,
+  val awayPassed: Boolean = false,
   val running: Boolean = false,
+  val windowAttempt: Int = 0,
+  val hint: CameraHintReason? = null,
+  val blockReason: CameraBlockReason? = null,
   val attention: Attention? = null,
   val lastStepFailed: Boolean = false,
 )
@@ -90,6 +100,8 @@ data class ControllerState(
   val recoveryStates: Map<BackendId, BackendRecoveryState> = emptyMap(),
   val unexpectedStopDetected: Boolean = false,
   val diagnostics: DiagnosticsSnapshot = DiagnosticsSnapshot(),
+  val liveVerify: LiveVerifyState = LiveVerifyState(),
+  val selfPackageName: String = "cn.rainafter.app.gazekeep",
   val notice: UiNotice? = null,
   val backupNotice: ConfigBackupNotice? = null,
   val apps: List<AppEntry> = emptyList(),

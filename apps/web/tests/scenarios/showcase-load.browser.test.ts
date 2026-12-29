@@ -136,9 +136,9 @@ test("主页同构预览对齐子集字体、色板、SVG 图标与几何高度"
 });
 
 test.each([
-  ["zh", "运行诊断与恢复", "查看当前运行状态、后端与最近一次检测"],
-  ["en", "Diagnostics & recovery", "Inspect live status, backends, and latest detection"],
-] as const)("%s 首帧按 App 首页顺序将运行诊断放在系统信息之后", async (lang, title, summary) => {
+  ["zh", "状态诊断", "查看运行状态、工作方式与最近检测"],
+  ["en", "Diagnostics", "View live status, working mode, and latest check"],
+] as const)("%s 首帧按 App 首页顺序将状态诊断放在系统信息之后", async (lang, title, summary) => {
   site = await mountWebsite(lang, { showcase: { mode: "silent", calls: [] } });
   await expect.poll(() => document.documentElement.dataset.phone, { timeout: SHOWCASE_TIMEOUT }).toBe("ready");
   expect(screen().dataset.ready).toBe("false");

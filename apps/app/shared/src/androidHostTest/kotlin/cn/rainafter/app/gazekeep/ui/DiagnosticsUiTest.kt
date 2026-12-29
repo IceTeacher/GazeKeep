@@ -53,6 +53,7 @@ import gazekeep.shared.generated.resources.diag_section_primary
 import gazekeep.shared.generated.resources.diag_stat_battery_connection_unknown
 import gazekeep.shared.generated.resources.diag_stat_battery_discharging
 import gazekeep.shared.generated.resources.diag_stat_battery_paused_or_full
+import gazekeep.shared.generated.resources.diag_technical_toggle_show
 import gazekeep.shared.generated.resources.diag_title
 import gazekeep.shared.generated.resources.home_diagnostics_entry
 import gazekeep.shared.generated.resources.m2_shizuku_needs_permission
@@ -62,8 +63,8 @@ import gazekeep.shared.generated.resources.settings_apps_whitelist_title
 import gazekeep.shared.generated.resources.settings_backend
 import gazekeep.shared.generated.resources.settings_backend_order
 import gazekeep.shared.generated.resources.settings_diagnostics
-import gazekeep.shared.generated.resources.settings_self_test
 import gazekeep.shared.generated.resources.settings_shizuku
+import gazekeep.shared.generated.resources.wizard_prepare_title
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -163,7 +164,7 @@ class DiagnosticsUiTest {
     app.openDiagnosticsFromHome()
     app.assertShown(text(Res.string.diag_reason_runtime_self_test_pending_title))
     app.click(text(Res.string.diag_action_open_selftest))
-    app.assertShown(text(Res.string.settings_self_test))
+    app.assertShown(text(Res.string.wizard_prepare_title))
   }
 
   @Test
@@ -311,11 +312,14 @@ class DiagnosticsUiTest {
     app.click(text(Res.string.diag_action_recheck))
     assertTrue(app.controller.calls.count { it == "runDiagnostics" } >= 2)
 
-    rule.onNodeWithText(text(Res.string.diag_section_backends)).performScrollTo()
-    app.assertShown(text(Res.string.diag_last_recovery_title))
-
     rule.onNodeWithText(text(Res.string.diag_section_last_decision)).performScrollTo()
     app.assertShown(text(Res.string.diag_reason_normal_extended_title))
+    // 工程参数默认折叠，不直接摊在普通用户视野中；展开「查看技术详情」后可查看耗时与恢复记录。
+    assertEquals(emptyList(), rule.onAllNodesWithText("95ms", substring = true).fetchSemanticsNodes())
+    rule.onNodeWithText(text(Res.string.diag_technical_toggle_show)).performScrollTo()
+    app.click(text(Res.string.diag_technical_toggle_show))
+    rule.onNodeWithText(text(Res.string.diag_last_recovery_title)).performScrollTo()
+    app.assertShown(text(Res.string.diag_last_recovery_title))
     assertTrue(rule.onAllNodesWithText("95ms", substring = true).fetchSemanticsNodes().isNotEmpty())
   }
 
