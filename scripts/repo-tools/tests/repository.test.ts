@@ -120,6 +120,67 @@ describe("仓库文档与架构守卫", { concurrency: 4 }, () => {
     assert.match((await f.check("check-architecture.ts")).stderr, /模块与边界规则不一致/);
   });
 
+  test("架构检查阻断 App 主进程无条件 android.util.Log 并放行受控日志与 xposed", async (t) => {
+    const f = fixture(t);
+    const modules = [
+      "android",
+      "e2e",
+      "shared",
+      "core",
+      "engine",
+      "backend:a11y",
+      "backend:shizuku",
+      "backend:lsposed",
+      "xposed",
+      "bridge:protocol",
+      "hidden-api-stubs",
+    ];
+    f.write("apps/app/settings.gradle.kts", modules.map((m) => `include(":${m}")`).join("\n"));
+    for (const m of modules) f.write(`apps/app/${m.replaceAll(":", "/")}/build.gradle.kts`, "");
+
+    // xposed 模块、测试源码与已登记且受 debugLogEnabled 门控的 Log.d 应放行。
+    f.write(
+      "apps/app/xposed/src/main/kotlin/cn/rainafter/app/gazekeep/xposed/Hook.kt",
+      'package cn.rainafter.app.gazekeep.xposed\nimport android.util.Log\nfun run() { Log.w("Tag", "ok") }\n',
+    );
+    f.write(
+      "apps/app/android/src/test/kotlin/cn/rainafter/app/gazekeep/ProbeTest.kt",
+      'package cn.rainafter.app.gazekeep\nimport android.util.Log\nfun test() { Log.w("Tag", "ok") }\n',
+    );
+    f.write(
+      "apps/app/android/src/main/kotlin/cn/rainafter/app/gazekeep/runtime/BackendSession.kt",
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) { if (debugLogEnabled) Log.d("Tag", "ok") }\n',
+    );
+    assert.equal((await f.check("check-architecture.ts")).status, 0);
+
+    // 未登记的 App 主进程生产文件写入 android.util.Log 必须被阻断。
+    f.write(
+      "apps/app/android/src/main/kotlin/cn/rainafter/app/gazekeep/controller/Probe.kt",
+      'package cn.rainafter.app.gazekeep.controller\nimport android.util.Log\nfun fail() { Log.w("Probe", "boom") }\n',
+    );
+    const unallowed = await f.check("check-architecture.ts");
+    assert.notEqual(unallowed.status, 0);
+    assert.match(unallowed.stderr, /android\.util\.Log/);
+
+    // 清理未登记文件后，已登记文件中使用 Log.w 或缺少 debugLogEnabled 门控也必须被阻断。
+    rmSync(join(f.root, "apps/app/android/src/main/kotlin/cn/rainafter/app/gazekeep/controller/Probe.kt"));
+    f.write(
+      "apps/app/android/src/main/kotlin/cn/rainafter/app/gazekeep/runtime/BackendSession.kt",
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log(debugLogEnabled: Boolean) { if (debugLogEnabled) Log.w("Tag", "bad") }\n',
+    );
+    const badLevel = await f.check("check-architecture.ts");
+    assert.notEqual(badLevel.status, 0);
+    assert.match(badLevel.stderr, /仅允许受 debugLogEnabled 门控的 Log\.d/);
+
+    f.write(
+      "apps/app/android/src/main/kotlin/cn/rainafter/app/gazekeep/runtime/BackendSession.kt",
+      'package cn.rainafter.app.gazekeep.runtime\nimport android.util.Log\nfun log() { Log.d("Tag", "ungated") }\n',
+    );
+    const ungated = await f.check("check-architecture.ts");
+    assert.notEqual(ungated.status, 0);
+    assert.match(ungated.stderr, /debugLogEnabled/);
+  });
+
   test("双语聚合 CHANGELOG 校验版本配对、章节结构与提取指定版本", async (t) => {
     const f = fixture(t);
     f.docs();

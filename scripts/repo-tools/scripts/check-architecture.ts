@@ -37,6 +37,13 @@ const FORBIDDEN: Record<string, string[]> = {
     "cn.rainafter.app.gazekeep.xposed.entry.",
   ],
 };
+// App 主进程仅允许在已登记且受 debugLogEnabled 门控的运行日志文件中调用 Log.d，防止绕过隐私策略写入系统 logcat。
+const DEBUG_LOG_ALLOWED_FILES = new Set([
+  "apps/app/android/src/main/kotlin/cn/rainafter/app/gazekeep/runtime/BackendSession.kt",
+  "apps/app/engine/src/main/kotlin/cn/rainafter/app/gazekeep/engine/runtime/DefaultEngineEffectRunner.kt",
+]);
+const ANDROID_LOG_USAGE = /\bandroid\.util\.Log\b|\bLog\.(?:v|d|i|w|e|wtf)\(/;
+const NON_DEBUG_LOG_CALL = /\bLog\.(?:v|i|w|e|wtf)\(/;
 export function violations(root: string) {
   const android = join(root, "apps/app");
   const errors: string[] = [];
@@ -61,11 +68,31 @@ export function violations(root: string) {
         errors.push(`${relative(root, source)}: 目录与包名 ${pkg} 不一致`);
       if (parts[0].toLowerCase().includes("test") || (["core", "shared"].includes(module) && parts[0] !== "commonMain"))
         continue;
-      content.split("\n").forEach((line, i) => {
+      const rel = relative(root, source).replaceAll(sep, "/");
+      const lines = content.split("\n");
+      lines.forEach((line, i) => {
         const imported = /^\s*import\s+([\w.]+)/.exec(line)?.[1];
         if (imported && (FORBIDDEN[module] ?? []).some((prefix) => imported.startsWith(prefix)))
-          errors.push(`${relative(root, source)}:${i + 1}: 越界导入 ${imported}`);
+          errors.push(`${rel}:${i + 1}: 越界导入 ${imported}`);
       });
+      if (module !== "xposed") {
+        const allowDebugLog = DEBUG_LOG_ALLOWED_FILES.has(rel);
+        let sawLogUsage = false;
+        lines.forEach((line, i) => {
+          const code = line.replace(/\/\/.*$/, "");
+          if (!ANDROID_LOG_USAGE.test(code)) return;
+          sawLogUsage = true;
+          if (!allowDebugLog) {
+            errors.push(
+              `${rel}:${i + 1}: App 主进程生产代码禁止直接写入 android.util.Log（请改用 DecisionLogs 或在登记的 debugLogEnabled 门控文件内使用 Log.d）`,
+            );
+          } else if (NON_DEBUG_LOG_CALL.test(code)) {
+            errors.push(`${rel}:${i + 1}: 已登记的调试日志文件仅允许受 debugLogEnabled 门控的 Log.d`);
+          }
+        });
+        if (allowDebugLog && sawLogUsage && !/\bdebugLogEnabled\b/.test(content))
+          errors.push(`${rel}: 已登记的调试日志文件使用 android.util.Log 时必须受 debugLogEnabled 门控`);
+      }
     }
   }
   return errors;
