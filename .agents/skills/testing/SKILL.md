@@ -21,6 +21,10 @@ description: 编写、运行或评审 GazeKeep 测试时加载；统一覆盖单
 4. **跨工程共享真源联动**：修改版本号、`docs/CHANGELOG*.md` 或 `shared` 展示契约后，提交前必须同步运行下游消费者测试（如 `pnpm --filter web test:unit`）。
 5. **冷缓存与无网隔离验证**：改动构建脚本、并行测试分叉或远端工具/SDK 解析（如 Robolectric、Turborepo、Gradle 配置缓存）后，**禁止只凭本机热缓存通过放行**；必须显式清空或重定向生成目录与外部下载目录（如删除构建前临时生成物、以空 `-Dmaven.repo.local=<空目录>` + 离线开关复跑 `Sync`/Gradle 任务），确认无隐式外网下载或同名依赖版本覆盖。
 6. **并发生成物互斥与推送前缓存自审**：同一任务图中多条并行命令若读取同一生成文件（如 `privacy.generated.json`），必须由单一上游生成任务统一产出且生成脚本自身使用「内容未变跳过 + 同目录临时文件原子 `rename`」，并补并发与幂等单测；修改 `turbo.json` 后提交前需逐条核对消费者 `tsconfig`/检查器实际扫描路径，防止 `!tests/**` 排除或跨文件校验任务错误缓存引发假命中，并在推送 PR 前完整自审 `git diff`。
+7. **二阶修复提交与状态字段读写闭环**：修复类提交在某状态（如 `Disabled`）新增字段写入或拦截分支后，必须核对该字段在同状态下的全部清除/迁移出口（如 `UserActivity`、`ScreenOff`、`BackendSelected`），单测禁止停在拦截态即结束，必须推进至「写入 → 重置 → 恢复活跃后首轮调度」完整闭环。
+8. **生产装配时序与共享单例对齐**：跨模块/跨进程事件流与进程单例资源（如 LSPosed `attach()` → `configureOracle()` 订阅、`BackendSession` 与 `SelfTestCoordinator` 共享 `CaptureOwnershipCoordinator`），单测必须严格按生产真实顺序构造（先 `attach` 后 `collect`、在 `TX_REGISTER` 期间同步回调、后台与前台共享同一单例并在清理门控中途并发抢占），严禁倒置时序或各自新建空单例掩盖竞态。
+9. **聚合探针的部分降级中间态矩阵**：多探针聚合快照（如 `BackendReadinessSnapshot`）除全成功与全失败外，必须独立覆盖「单可选能力失败」「单无关后端失败」「单核心/锁定依赖失败」三类中间态，确保非核心异常只降级自身而不阻断主链路。
+10. **隐私日志零泄漏断言**：凡涉及探针、控制器或后台协程异常隔离，单测须结合 Robolectric `ShadowLog` 验证默认关闭调试日志时零无条件 `logcat` 输出；生产源码同步受 `pnpm verify:architecture` 的 `android.util.Log` 静态守卫约束。
 
 ## 三层测试边界
 
