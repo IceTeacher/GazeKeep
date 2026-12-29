@@ -12,7 +12,7 @@ import cn.rainafter.app.gazekeep.core.model.Readiness
 
 enum class AppListLoadState { NotLoaded, Loading, Loaded, Failed }
 
-enum class UiNotice { NeedsCamera, NeedsSelfTest, NeedsBackend, EmptyScope, SaveFailed }
+enum class UiNotice { NeedsCamera, NeedsSelfTest, NeedsBackend, EmptyScope, SaveFailed, RefreshDegraded }
 enum class ConfigBackupFeedback {
   Exported,
   ExportTooLarge,
@@ -67,6 +67,8 @@ data class DiagnosticsSnapshot(
 
 data class ControllerState(
   val loaded: Boolean = false,
+  val readinessFresh: Boolean = true,
+  val refreshFailed: Boolean = false,
   val config: GazeConfig = GazeConfig(),
   val selfTestPassed: Boolean = false,
   val cameraGranted: Boolean = false,

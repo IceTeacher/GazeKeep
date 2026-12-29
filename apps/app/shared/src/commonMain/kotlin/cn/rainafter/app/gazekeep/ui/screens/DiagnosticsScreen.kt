@@ -84,6 +84,8 @@ import gazekeep.shared.generated.resources.diag_no
 import gazekeep.shared.generated.resources.diag_power_save_off
 import gazekeep.shared.generated.resources.diag_power_save_on
 import gazekeep.shared.generated.resources.diag_power_save_unknown
+import gazekeep.shared.generated.resources.diag_refresh_degraded_summary
+import gazekeep.shared.generated.resources.diag_refresh_degraded_title
 import gazekeep.shared.generated.resources.diag_section_backends
 import gazekeep.shared.generated.resources.diag_section_checks
 import gazekeep.shared.generated.resources.diag_section_environment
@@ -177,6 +179,21 @@ internal fun DiagnosticsScreen(
           style = MiuixTheme.textStyles.body2,
           color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
+      }
+      if (!state.readinessFresh || state.refreshFailed) {
+        Card(
+          modifier = Modifier.fillMaxWidth(),
+          colors = CardDefaults.defaultColors(
+            color = MiuixTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MiuixTheme.colorScheme.onSurfaceContainerHigh,
+          ),
+        ) {
+          BasicComponent(
+            title = stringResource(Res.string.diag_refresh_degraded_title),
+            summary = stringResource(Res.string.diag_refresh_degraded_summary),
+            onClick = { scope.launch { controller.runDiagnostics() } },
+          )
+        }
       }
       SettingsGroupTitle(stringResource(Res.string.diag_section_primary))
       DiagnosticsBannerCard(state = state, report = report)

@@ -63,22 +63,22 @@ class CameraAvailabilityProbe internal constructor(private val observer: CameraA
   constructor(context: Context) : this(AndroidCameraAvailabilityObserver(context))
 
   suspend fun probe(timeoutMs: Long = DEFAULT_PROBE_TIMEOUT_MS): CameraAvailabilityStatus {
-    val frontIds = observer.frontCameraIds()
-    if (frontIds.isEmpty()) return CameraAvailabilityStatus.Unknown
-    val cameraIds = observer.allCameraIds()
-    val available = ConcurrentHashMap<String, Boolean>()
-    val settled = CompletableDeferred<CameraAvailabilityStatus>()
-
-    fun onUpdate(cameraId: String, state: Boolean) {
-      available[cameraId] = state
-      val result = CameraAvailabilityEvaluator.evaluate(frontIds, cameraIds, available)
-      if (result != CameraAvailabilityStatus.Unknown) {
-        settled.complete(result)
-      }
-    }
-
     var handle: AutoCloseable? = null
     return try {
+      val frontIds = observer.frontCameraIds()
+      if (frontIds.isEmpty()) return CameraAvailabilityStatus.Unknown
+      val cameraIds = observer.allCameraIds()
+      val available = ConcurrentHashMap<String, Boolean>()
+      val settled = CompletableDeferred<CameraAvailabilityStatus>()
+
+      fun onUpdate(cameraId: String, state: Boolean) {
+        available[cameraId] = state
+        val result = CameraAvailabilityEvaluator.evaluate(frontIds, cameraIds, available)
+        if (result != CameraAvailabilityStatus.Unknown) {
+          settled.complete(result)
+        }
+      }
+
       handle = observer.register(
         onAvailable = { id -> onUpdate(id, true) },
         onUnavailable = { id -> onUpdate(id, false) },

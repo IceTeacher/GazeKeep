@@ -26,6 +26,7 @@ import gazekeep.shared.generated.resources.settings_need_camera
 import gazekeep.shared.generated.resources.settings_need_self_test
 import gazekeep.shared.generated.resources.settings_not_ready
 import gazekeep.shared.generated.resources.settings_ready
+import gazekeep.shared.generated.resources.settings_refresh_degraded
 import gazekeep.shared.generated.resources.settings_save_failed
 import gazekeep.shared.generated.resources.settings_shizuku
 import org.jetbrains.compose.resources.stringResource
@@ -36,6 +37,7 @@ internal fun noticeLabel(notice: UiNotice) = when (notice) {
   UiNotice.NeedsBackend -> Res.string.settings_need_backend
   UiNotice.EmptyScope -> Res.string.settings_empty_scope
   UiNotice.SaveFailed -> Res.string.settings_save_failed
+  UiNotice.RefreshDegraded -> Res.string.settings_refresh_degraded
 }
 
 @Composable

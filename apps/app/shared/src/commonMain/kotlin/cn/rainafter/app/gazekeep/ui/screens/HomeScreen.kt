@@ -171,6 +171,10 @@ internal fun HomeScreen(
               } else {
                 null
               }
+
+              UiNotice.RefreshDegraded -> {
+                { controller.refresh() }
+              }
             },
           )
         }

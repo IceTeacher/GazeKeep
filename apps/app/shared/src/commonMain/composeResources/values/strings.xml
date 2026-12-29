@@ -136,6 +136,9 @@
     <string name="settings_apps_selected">已选 %1$d 个应用</string>
     <string name="settings_search_clear">清空</string>
     <string name="settings_notice_title">需要注意</string>
+    <string name="settings_refresh_degraded">暂时无法确认权限与服务状态，正在等待刷新，点击重试</string>
+    <string name="diag_refresh_degraded_title">状态暂时无法确认</string>
+    <string name="diag_refresh_degraded_summary">部分系统状态读取失败，当前结果可能过时，请点击重新检测刷新。</string>
     <string name="settings_auto_current">自动选择（当前：%1$s）</string>
     <string name="settings_privacy_commitments">隐私承诺</string>
     <string name="settings_debug_log">详细日志</string>

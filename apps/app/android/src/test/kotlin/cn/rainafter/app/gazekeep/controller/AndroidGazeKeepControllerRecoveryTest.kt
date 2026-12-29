@@ -97,7 +97,14 @@ class AndroidGazeKeepControllerRecoveryTest {
   }
 
   private fun runSuspendWithMainPump(block: suspend () -> Unit) {
-    val job = CoroutineScope(Dispatchers.Default).launch { block() }
+    var failure: Throwable? = null
+    val job = CoroutineScope(Dispatchers.Default).launch {
+      try {
+        block()
+      } catch (t: Throwable) {
+        failure = t
+      }
+    }
     val deadline = System.currentTimeMillis() + 5_000L
     while (!job.isCompleted) {
       check(System.currentTimeMillis() < deadline) { "Timed out waiting for coroutine" }
@@ -105,6 +112,7 @@ class AndroidGazeKeepControllerRecoveryTest {
       Thread.sleep(10)
     }
     pumpMain()
+    failure?.let { throw it }
   }
 
   private fun fakeSelfTestFactory(
@@ -684,5 +692,349 @@ class AndroidGazeKeepControllerRecoveryTest {
 
   private fun AndroidGazeKeepController.updateConfigForTest(leadMillis: Long) {
     runSuspendWithMainPump { updateConfig { it.copy(leadMillis = leadMillis) } }
+  }
+
+  @Test
+  fun refreshLoopSurvivesProbeFailureAndRecoversOnNextRefresh() {
+    RuntimeStatusStore.resetForTest()
+    val context = RuntimeEnvironment.getApplication()
+    val store = createStore(enabled = true)
+    var calls = 0
+    var stopCalls = 0
+    val controller = AndroidGazeKeepController(
+      context = context,
+      store = store,
+      ownership = CaptureOwnershipCoordinator(),
+      readinessReader = {
+        calls++
+        if (calls == 1) {
+          throw IllegalStateException("transient readiness failure")
+        }
+        readiness(cameraGranted = true, shizuku = Readiness.Ready)
+      },
+      reconfigureAction = {},
+      stopAction = { stopCalls++ },
+      cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
+      powerStateReader = { PowerStateSnapshot(batteryPercent = 75, isCharging = false, powerSaveMode = false) },
+      retryRateLimitedBackends = { false },
+      uptimeClock = { 10_000L },
+      attachSystemListeners = false,
+      syncIndicator = {},
+      selfTestFactory = fakeSelfTestFactory(store),
+    )
+    try {
+      awaitState(controller) { it.loaded }
+      controller.refresh()
+      awaitState(controller) { calls >= 1 && it.refreshFailed && !it.readinessFresh }
+      assertEquals(UiNotice.RefreshDegraded, controller.state.value.notice)
+      assertEquals(0, stopCalls)
+
+      controller.refresh()
+      awaitState(controller) {
+        calls >= 2 &&
+          it.readinessFresh &&
+          !it.refreshFailed &&
+          it.cameraGranted &&
+          it.backends[BackendId.Shizuku] == Readiness.Ready
+      }
+      assertEquals(0, stopCalls)
+    } finally {
+      controller.close()
+    }
+  }
+
+  @Test
+  fun continuousFailuresNeverWriteFakeDefaultsOrStopRunningBackend() {
+    RuntimeStatusStore.resetForTest()
+    val context = RuntimeEnvironment.getApplication()
+    val store = createStore(enabled = true)
+    var failReadiness = false
+    var failPower = false
+    var failCamera = false
+    var stopCalls = 0
+    val controller = AndroidGazeKeepController(
+      context = context,
+      store = store,
+      ownership = CaptureOwnershipCoordinator(),
+      readinessReader = {
+        if (failReadiness) throw IllegalStateException("readiness exploded")
+        readiness(cameraGranted = true, shizuku = Readiness.Ready)
+      },
+      reconfigureAction = {},
+      stopAction = { stopCalls++ },
+      cameraAvailabilityProbe = {
+        if (failCamera) throw IllegalStateException("camera probe exploded")
+        CameraAvailabilityStatus.Available
+      },
+      powerStateReader = {
+        if (failPower) throw SecurityException("power probe exploded")
+        PowerStateSnapshot(batteryPercent = 82, isCharging = true, powerSaveMode = false)
+      },
+      retryRateLimitedBackends = { false },
+      uptimeClock = { 15_000L },
+      attachSystemListeners = false,
+      syncIndicator = {},
+      selfTestFactory = fakeSelfTestFactory(store),
+    )
+    try {
+      awaitState(controller) { it.loaded }
+      runSuspendWithMainPump { controller.runDiagnostics() }
+      assertTrue(controller.state.value.readinessFresh)
+      assertFalse(controller.state.value.refreshFailed)
+      assertTrue(controller.state.value.cameraGranted)
+      assertEquals(Readiness.Ready, controller.state.value.backends[BackendId.Shizuku])
+      assertEquals(82, controller.state.value.diagnostics.batteryPercent)
+      assertEquals(true, controller.state.value.diagnostics.isCharging)
+      assertEquals(CameraAvailabilityStatus.Available, controller.state.value.diagnostics.cameraAvailability)
+
+      // 连续探针失败不得覆盖既有真实状态为默认值，也不得停止已运行的后端。
+      failReadiness = true
+      failPower = true
+      failCamera = true
+      repeat(3) {
+        controller.refresh()
+        pumpMain()
+      }
+      awaitState(controller) { !it.readinessFresh && it.refreshFailed }
+      val degraded = controller.state.value
+      assertTrue(degraded.cameraGranted)
+      assertEquals(Readiness.Ready, degraded.backends[BackendId.Shizuku])
+      assertEquals(82, degraded.diagnostics.batteryPercent)
+      assertEquals(true, degraded.diagnostics.isCharging)
+      assertEquals(CameraAvailabilityStatus.Available, degraded.diagnostics.cameraAvailability)
+      assertEquals(UiNotice.RefreshDegraded, degraded.notice)
+      assertEquals(0, stopCalls)
+    } finally {
+      controller.close()
+    }
+  }
+
+  @Test
+  fun closeCancelsInFlightRefreshWithoutLateWriteBack() {
+    RuntimeStatusStore.resetForTest()
+    val context = RuntimeEnvironment.getApplication()
+    val store = createStore(enabled = false)
+    val entered = CompletableDeferred<Unit>()
+    val release = CompletableDeferred<Unit>()
+    val controller = AndroidGazeKeepController(
+      context = context,
+      store = store,
+      ownership = CaptureOwnershipCoordinator(),
+      readinessReader = {
+        entered.complete(Unit)
+        release.await()
+        readiness(cameraGranted = true, shizuku = Readiness.Ready)
+      },
+      reconfigureAction = {},
+      stopAction = {},
+      cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
+      powerStateReader = { PowerStateSnapshot(batteryPercent = 50, isCharging = false, powerSaveMode = false) },
+      retryRateLimitedBackends = { false },
+      uptimeClock = { 25_000L },
+      attachSystemListeners = false,
+      syncIndicator = {},
+      selfTestFactory = fakeSelfTestFactory(store),
+    )
+    awaitState(controller) { it.loaded }
+    controller.refresh()
+    runSuspendWithMainPump { entered.await() }
+    assertFalse(controller.state.value.cameraGranted)
+
+    // 刷新挂起中途关闭控制器，释放门控后绝不能发生迟到写回。
+    controller.close()
+    release.complete(Unit)
+    pumpMain()
+    assertFalse(controller.state.value.cameraGranted)
+    assertFalse(controller.state.value.readinessFresh)
+  }
+
+  @Test
+  fun setEnabledRefusesStaleReadinessWhenProbeFailsAndSucceedsAfterRecovery() {
+    RuntimeStatusStore.resetForTest()
+    val context = RuntimeEnvironment.getApplication()
+    val store = createStore(enabled = false)
+    var failReadiness = false
+    var stopCalls = 0
+    val controller = AndroidGazeKeepController(
+      context = context,
+      store = store,
+      ownership = CaptureOwnershipCoordinator(),
+      readinessReader = {
+        if (failReadiness) throw IllegalStateException("readiness unavailable")
+        readiness(cameraGranted = true, shizuku = Readiness.Ready)
+      },
+      reconfigureAction = {},
+      stopAction = { stopCalls++ },
+      cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
+      powerStateReader = { PowerStateSnapshot(batteryPercent = 70, isCharging = false, powerSaveMode = false) },
+      retryRateLimitedBackends = { false },
+      uptimeClock = { 30_000L },
+      attachSystemListeners = false,
+      syncIndicator = {},
+      selfTestFactory = fakeSelfTestFactory(store),
+    )
+    try {
+      awaitState(controller) { it.loaded }
+      controller.refresh()
+      awaitState(controller) { it.readinessFresh && it.cameraGranted }
+
+      // 先让探针失败使新鲜度降级，随后尝试启用不得沿用旧缓存通过检查，也不得误停服务。
+      failReadiness = true
+      controller.refresh()
+      awaitState(controller) { !it.readinessFresh && it.refreshFailed }
+
+      runSuspendWithMainPump { controller.setEnabled(true) }
+      assertFalse(controller.state.value.config.enabled)
+      assertFalse(controller.state.value.readinessFresh)
+      assertEquals(0, stopCalls)
+
+      // 探针恢复后再次启用应自动重新探测并成功启用。
+      failReadiness = false
+      runSuspendWithMainPump { controller.setEnabled(true) }
+      awaitState(controller) { it.config.enabled && it.readinessFresh && !it.refreshFailed }
+      assertEquals(0, stopCalls)
+    } finally {
+      controller.close()
+    }
+  }
+
+  @Test
+  fun powerBroadcastFailureIsIsolatedAndDoesNotOverwriteExistingDiagnostics() {
+    RuntimeStatusStore.resetForTest()
+    val context = RuntimeEnvironment.getApplication()
+    val store = createStore(enabled = true)
+    var failPower = false
+    var stopCalls = 0
+    val controller = AndroidGazeKeepController(
+      context = context,
+      store = store,
+      ownership = CaptureOwnershipCoordinator(),
+      readinessReader = { readiness(cameraGranted = true, shizuku = Readiness.Ready) },
+      reconfigureAction = {},
+      stopAction = { stopCalls++ },
+      cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
+      powerStateReader = {
+        if (failPower) throw RuntimeException("battery service error")
+        PowerStateSnapshot(batteryPercent = 64, isCharging = true, powerSaveMode = false)
+      },
+      retryRateLimitedBackends = { false },
+      uptimeClock = { 35_000L },
+      attachSystemListeners = false,
+      syncIndicator = {},
+      selfTestFactory = fakeSelfTestFactory(store),
+    )
+    try {
+      awaitState(controller) { it.loaded }
+      controller.refresh()
+      awaitState(controller) { it.diagnostics.batteryPercent == 64 && it.diagnostics.isCharging == true }
+
+      failPower = true
+      controller.handlePowerBroadcast()
+      awaitState(controller) { it.refreshFailed }
+      assertEquals(64, controller.state.value.diagnostics.batteryPercent)
+      assertEquals(true, controller.state.value.diagnostics.isCharging)
+      assertEquals(0, stopCalls)
+    } finally {
+      controller.close()
+    }
+  }
+
+  @Test
+  fun returningFromPermissionScreenRecoversAfterTransientFirstRefreshFailure() {
+    RuntimeStatusStore.resetForTest()
+    val context = RuntimeEnvironment.getApplication()
+    val store = createStore(enabled = true)
+    var reconfigureCalls = 0
+    var phase = 0
+    val controller = AndroidGazeKeepController(
+      context = context,
+      store = store,
+      ownership = CaptureOwnershipCoordinator(),
+      readinessReader = {
+        when (phase) {
+          0 -> readiness(cameraGranted = false, shizuku = Readiness.Ready)
+          1 -> throw IllegalStateException("temporary permission query error")
+          else -> readiness(cameraGranted = true, shizuku = Readiness.Ready)
+        }
+      },
+      reconfigureAction = { reconfigureCalls++ },
+      stopAction = {},
+      cameraAvailabilityProbe = { CameraAvailabilityStatus.Available },
+      powerStateReader = { PowerStateSnapshot(batteryPercent = 80, isCharging = false, powerSaveMode = false) },
+      retryRateLimitedBackends = { false },
+      uptimeClock = { 45_000L },
+      attachSystemListeners = false,
+      syncIndicator = {},
+      selfTestFactory = fakeSelfTestFactory(store),
+    )
+    try {
+      awaitState(controller) { it.loaded }
+      controller.refresh()
+      awaitState(controller) { it.readinessFresh && !it.cameraGranted }
+      val baselineReconfigures = reconfigureCalls
+
+      // 首次返回刷新失败：保持降级提示，不崩溃。
+      phase = 1
+      controller.refresh()
+      awaitState(controller) { !it.readinessFresh && it.notice == UiNotice.RefreshDegraded }
+
+      // 下一次刷新恢复并确认已授权：清除降级并自动恢复引擎。
+      phase = 2
+      controller.refresh()
+      awaitState(controller) { it.readinessFresh && !it.refreshFailed && it.cameraGranted }
+      assertTrue(reconfigureCalls > baselineReconfigures)
+    } finally {
+      controller.close()
+    }
+  }
+
+  @Test
+  fun singleProbeFailureDoesNotBlockOtherProbesOrStopRunningBackend() {
+    RuntimeStatusStore.resetForTest()
+    val context = RuntimeEnvironment.getApplication()
+    val store = createStore(enabled = true)
+    var stopCalls = 0
+    var powerShouldFail = true
+    var cameraShouldFail = true
+    val controller = AndroidGazeKeepController(
+      context = context,
+      store = store,
+      ownership = CaptureOwnershipCoordinator(),
+      readinessReader = { readiness(cameraGranted = true, shizuku = Readiness.Ready) },
+      reconfigureAction = {},
+      stopAction = { stopCalls++ },
+      cameraAvailabilityProbe = {
+        if (cameraShouldFail) throw IllegalStateException("camera probe failed")
+        CameraAvailabilityStatus.Available
+      },
+      powerStateReader = {
+        if (powerShouldFail) throw SecurityException("battery query failed")
+        PowerStateSnapshot(batteryPercent = 66, isCharging = true, powerSaveMode = false)
+      },
+      retryRateLimitedBackends = { false },
+      uptimeClock = { 20_000L },
+      attachSystemListeners = false,
+      syncIndicator = { throw IllegalStateException("indicator sync failed") },
+      selfTestFactory = fakeSelfTestFactory(store),
+    )
+    try {
+      awaitState(controller) { it.loaded }
+      runSuspendWithMainPump { controller.runDiagnostics() }
+      assertTrue(controller.state.value.cameraGranted)
+      assertEquals(Readiness.Ready, controller.state.value.backends[BackendId.Shizuku])
+      assertEquals(0, stopCalls)
+
+      powerShouldFail = false
+      cameraShouldFail = false
+      controller.refresh()
+      awaitState(controller) {
+        it.diagnostics.batteryPercent == 66 &&
+          it.diagnostics.isCharging == true &&
+          it.diagnostics.cameraAvailability == CameraAvailabilityStatus.Available
+      }
+      assertEquals(0, stopCalls)
+    } finally {
+      controller.close()
+    }
   }
 }
