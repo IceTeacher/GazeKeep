@@ -125,6 +125,18 @@ jobs:
           fi
           pnpm verify:commits --from "$from" --to "$to"
           git diff --check "$from" "$to"
+      - name: Check PR hygiene
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: >-
+          node scripts/repo-tools/scripts/check-pr-hygiene.ts
+          --base "$PR_BASE_SHA" --head "$PR_HEAD_SHA"
+          --base-ref "$PR_BASE_REF" --head-ref "$PR_HEAD_REF"
+          --github-annotations --summary "$GITHUB_STEP_SUMMARY"
 
   app:
     name: Android app
