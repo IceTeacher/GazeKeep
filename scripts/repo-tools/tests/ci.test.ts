@@ -158,9 +158,23 @@ test("改动范围按工程与模块依赖闭包归类，不再对无关工作�
     appTasks: [],
   });
 
+  for (const docPath of ["docs/CHANGELOG.md", "docs/CHANGELOG.en.md"]) {
+    assert.deepEqual(
+      classifyChanges([docPath]),
+      {
+        app: false,
+        web: true,
+        webKmp: false,
+        webBrowser: false,
+        coreWebCompile: false,
+        full: false,
+        appTasks: [],
+      },
+      docPath,
+    );
+  }
+
   for (const docPath of [
-    "docs/CHANGELOG.md",
-    "docs/CHANGELOG.en.md",
     "docs/product.md",
     "docs/assets/screenshot-diagnostics.png",
     "docs/assets/screenshot-settings-en.png",

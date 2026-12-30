@@ -22,9 +22,9 @@ const FULL_FILES = new Set([
   ".github/workflows/pipeline.yml",
 ]);
 const FULL_PREFIXES = [".github/actions/"];
+const WEB_CHANGELOG_FILES = new Set(["docs/CHANGELOG.md", "docs/CHANGELOG.en.md"]);
 const WEB_DOC_FILES = new Set([
-  "docs/CHANGELOG.md",
-  "docs/CHANGELOG.en.md",
+  ...WEB_CHANGELOG_FILES,
   "docs/product.md",
   ...["apps", "diagnostics", "home", "settings"].flatMap((screen) => [
     `docs/assets/screenshot-${screen}.png`,
@@ -55,7 +55,8 @@ const WEB_BROWSER_FILES = new Set([
   "apps/web/scripts/privacy.ts",
   "apps/web/scripts/test-browser-docker.ts",
   "apps/web/scripts/build-performance.ts",
-  ...WEB_DOC_FILES,
+  // 更新日志解析与渲染已由 web#test:unit 与 astro build 守卫，纯改日志文案不拉起浏览器容器。
+  ...[...WEB_DOC_FILES].filter((path) => !WEB_CHANGELOG_FILES.has(path)),
 ]);
 const CORE_WEB_COMPILE_PREFIXES = ["apps/app/core/", "apps/app/gradle/", "apps/app/kotlin-js-store/"];
 const isAppRootBuildFile = (path: string) =>
