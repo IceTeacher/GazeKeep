@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { classifyChanges, verifiedSource } from "../scripts/ci-changes.ts";
-import { ANDROID_FULL_VERIFY_TASKS, CORE_WEB_TEST_TASKS } from "../scripts/android-modules.ts";
+import {
+  ANDROID_FULL_VERIFY_TASKS,
+  ANDROID_HOST_TEST_TASKS,
+  CORE_WEB_COMPILE_TASKS,
+  selectAndroidTestTasks,
+} from "../scripts/android-modules.ts";
+import { collectChangedFiles } from "../scripts/android-task.ts";
 import { run } from "../scripts/common.ts";
 import { checkWebDeploy } from "../scripts/check-web-deploy.ts";
 
@@ -14,7 +20,7 @@ test("改动范围按工程与模块依赖闭包归类，不再对无关工作�
     web: false,
     webKmp: false,
     webBrowser: false,
-    coreWebTest: false,
+    coreWebCompile: false,
     full: false,
     appTasks: [],
   };
@@ -34,7 +40,7 @@ test("改动范围按工程与模块依赖闭包归类，不再对无关工作�
     web: false,
     webKmp: false,
     webBrowser: false,
-    coreWebTest: false,
+    coreWebCompile: false,
     full: false,
     appTasks: [
       ":android:assembleDebug",
@@ -49,7 +55,7 @@ test("改动范围按工程与模块依赖闭包归类，不再对无关工作�
     web: false,
     webKmp: false,
     webBrowser: false,
-    coreWebTest: false,
+    coreWebCompile: false,
     full: false,
     appTasks: [
       ":android:assembleDebug",
@@ -64,7 +70,7 @@ test("改动范围按工程与模块依赖闭包归类，不再对无关工作�
     web: false,
     webKmp: false,
     webBrowser: false,
-    coreWebTest: false,
+    coreWebCompile: false,
     full: false,
     appTasks: [":e2e:assembleDebug"],
   });
@@ -74,7 +80,7 @@ test("改动范围按工程与模块依赖闭包归类，不再对无关工作�
     web: true,
     webKmp: true,
     webBrowser: false,
-    coreWebTest: false,
+    coreWebCompile: false,
     full: false,
     appTasks: [
       ":android:assembleDebug",
@@ -90,7 +96,7 @@ test("改动范围按工程与模块依赖闭包归类，不再对无关工作�
     web: true,
     webKmp: true,
     webBrowser: true,
-    coreWebTest: false,
+    coreWebCompile: false,
     full: false,
     appTasks: [
       ":android:assembleDebug",
@@ -106,7 +112,7 @@ test("改动范围按工程与模块依赖闭包归类，不再对无关工作�
     web: true,
     webKmp: true,
     webBrowser: false,
-    coreWebTest: true,
+    coreWebCompile: true,
     full: false,
     appTasks: [
       ":android:assembleDebug",
@@ -119,7 +125,7 @@ test("改动范围按工程与模块依赖闭包归类，不再对无关工作�
       ":backend:lsposed:testDebugUnitTest",
       ":android:testDebugUnitTest",
       ":shared:testAndroidHostTest",
-      ...CORE_WEB_TEST_TASKS,
+      ...CORE_WEB_COMPILE_TASKS,
     ],
   });
 
@@ -128,7 +134,7 @@ test("改动范围按工程与模块依赖闭包归类，不再对无关工作�
     web: true,
     webKmp: true,
     webBrowser: false,
-    coreWebTest: false,
+    coreWebCompile: false,
     full: false,
     appTasks: [":android:assembleDebug", ":android:lintDebug", ":e2e:assembleDebug", ":android:testDebugUnitTest"],
   });
@@ -138,7 +144,7 @@ test("改动范围按工程与模块依赖闭包归类，不再对无关工作�
     web: true,
     webKmp: false,
     webBrowser: true,
-    coreWebTest: false,
+    coreWebCompile: false,
     full: false,
     appTasks: [],
   });
@@ -148,14 +154,28 @@ test("改动范围按工程与模块依赖闭包归类，不再对无关工作�
     web: true,
     webKmp: false,
     webBrowser: false,
-    coreWebTest: false,
+    coreWebCompile: false,
     full: false,
     appTasks: [],
   });
 
+  for (const docPath of ["docs/CHANGELOG.md", "docs/CHANGELOG.en.md"]) {
+    assert.deepEqual(
+      classifyChanges([docPath]),
+      {
+        app: false,
+        web: true,
+        webKmp: false,
+        webBrowser: false,
+        coreWebCompile: false,
+        full: false,
+        appTasks: [],
+      },
+      docPath,
+    );
+  }
+
   for (const docPath of [
-    "docs/CHANGELOG.md",
-    "docs/CHANGELOG.en.md",
     "docs/product.md",
     "docs/assets/screenshot-diagnostics.png",
     "docs/assets/screenshot-settings-en.png",
@@ -167,7 +187,7 @@ test("改动范围按工程与模块依赖闭包归类，不再对无关工作�
         web: true,
         webKmp: false,
         webBrowser: true,
-        coreWebTest: false,
+        coreWebCompile: false,
         full: false,
         appTasks: [],
       },
@@ -187,9 +207,9 @@ test("改动范围按工程与模块依赖闭包归类，不再对无关工作�
         web: true,
         webKmp: true,
         webBrowser: false,
-        coreWebTest: true,
+        coreWebCompile: true,
         full: false,
-        appTasks: [...ANDROID_FULL_VERIFY_TASKS, ...CORE_WEB_TEST_TASKS],
+        appTasks: [...ANDROID_FULL_VERIFY_TASKS, ...CORE_WEB_COMPILE_TASKS],
       },
       path,
     );
@@ -200,10 +220,69 @@ test("改动范围按工程与模块依赖闭包归类，不再对无关工作�
     web: false,
     webKmp: false,
     webBrowser: false,
-    coreWebTest: false,
+    coreWebCompile: false,
     full: false,
     appTasks: [...ANDROID_FULL_VERIFY_TASKS],
   });
+});
+
+test("本地增量宿主单测按依赖闭包裁剪且跳过构建、lint 与 e2e 编译", () => {
+  assert.deepEqual(selectAndroidTestTasks(["docs/index.md", "apps/web/src/pages/zh/index.astro"], false), []);
+  assert.deepEqual(selectAndroidTestTasks(["apps/app/e2e/src/main/kotlin/A.kt"], false), []);
+  assert.deepEqual(selectAndroidTestTasks(["apps/app/backend/shizuku/src/main/kotlin/A.kt"], false), [
+    ":backend:shizuku:testDebugUnitTest",
+    ":android:testDebugUnitTest",
+  ]);
+  assert.deepEqual(selectAndroidTestTasks(["apps/app/shared/src/commonMain/kotlin/A.kt"], false), [
+    ":android:testDebugUnitTest",
+    ":shared:testAndroidHostTest",
+  ]);
+  assert.deepEqual(selectAndroidTestTasks(["apps/app/gradle/libs.versions.toml"], false), [...ANDROID_HOST_TEST_TASKS]);
+  assert.deepEqual(selectAndroidTestTasks(null, false), [...ANDROID_HOST_TEST_TASKS]);
+  assert.deepEqual(selectAndroidTestTasks(["apps/app/xposed/src/main/kotlin/A.kt"], true), [
+    ...ANDROID_HOST_TEST_TASKS,
+  ]);
+});
+
+test("增量变更收集保留中文文件路径并在缺失上游基线时保守回退全量", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "gazekeep 增量路径 "));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args: string[]) => run("git", args, { cwd: root, capture: true }).stdout.trim();
+  git("init", "--quiet", "--initial-branch=dev");
+  git("config", "user.name", "CI Test");
+  git("config", "user.email", "ci-test@example.invalid");
+  git("config", "commit.gpgsign", "false");
+  // 显式开启 Git 默认的 core.quotepath，验证非 ASCII 中文路径不会被转义截断。
+  git("config", "core.quotepath", "true");
+
+  writeFileSync(join(root, "README.md"), "# test\n");
+  git("add", "--", "README.md");
+  git("commit", "--quiet", "-m", "init");
+  const baseSha = git("rev-parse", "HEAD");
+
+  // 1) 未跟踪中文路径文件应完整保留原始 UTF-8 路径并命中 :core 闭包。
+  const zhRelative = "apps/app/core/src/commonTest/kotlin/注视测试.kt";
+  mkdirSync(join(root, "apps/app/core/src/commonTest/kotlin"), { recursive: true });
+  writeFileSync(join(root, zhRelative), "class Test\n");
+  const untracked = collectChangedFiles(root);
+  assert.deepEqual(untracked, [zhRelative]);
+  assert.ok(selectAndroidTestTasks(untracked, false).includes(":core:testAndroidHostTest"));
+
+  // 2) 提交后工作区干净且未配置 upstream 时，返回 null 以回退全量单测而非静默跳过。
+  git("add", "--", zhRelative);
+  git("commit", "--quiet", "-m", "add zh test");
+  assert.equal(collectChangedFiles(root), null);
+  assert.deepEqual(selectAndroidTestTasks(collectChangedFiles(root), false), [...ANDROID_HOST_TEST_TASKS]);
+
+  // 3) 显式传入 --base 时，已提交的中文路径也应无转义地返回。
+  assert.deepEqual(collectChangedFiles(root, baseSha), [zhRelative]);
+
+  // 4) 已配置 upstream 且领先含中文路径提交时返回该提交路径；与上游一致时返回空数组以跳过单测。
+  git("branch", "upstream", baseSha);
+  git("branch", "--set-upstream-to=upstream", "dev");
+  assert.deepEqual(collectChangedFiles(root), [zhRelative]);
+  git("branch", "-f", "upstream", "HEAD");
+  assert.deepEqual(collectChangedFiles(root), []);
 });
 
 test("根配置、锁文件、主流水线或未知基线触发全量回归", () => {
@@ -212,9 +291,9 @@ test("根配置、锁文件、主流水线或未知基线触发全量回归", ()
     web: true,
     webKmp: true,
     webBrowser: true,
-    coreWebTest: true,
+    coreWebCompile: true,
     full: true,
-    appTasks: [...ANDROID_FULL_VERIFY_TASKS, ...CORE_WEB_TEST_TASKS],
+    appTasks: [...ANDROID_FULL_VERIFY_TASKS, ...CORE_WEB_COMPILE_TASKS],
   };
   for (const path of [
     "package.json",
@@ -235,7 +314,7 @@ test("根配置、锁文件、主流水线或未知基线触发全量回归", ()
     web: true,
     webKmp: false,
     webBrowser: true,
-    coreWebTest: false,
+    coreWebCompile: false,
     full: false,
     appTasks: [],
   });

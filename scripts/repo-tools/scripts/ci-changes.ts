@@ -1,5 +1,5 @@
 import { appendFileSync } from "node:fs";
-import { ANDROID_FULL_VERIFY_TASKS, CORE_WEB_TEST_TASKS, selectAndroidVerifyTasks } from "./android-modules.ts";
+import { ANDROID_FULL_VERIFY_TASKS, CORE_WEB_COMPILE_TASKS, selectAndroidVerifyTasks } from "./android-modules.ts";
 import { cli, context, isMain, run } from "./common.ts";
 
 export interface ChangeSet {
@@ -7,7 +7,7 @@ export interface ChangeSet {
   web: boolean;
   webKmp: boolean;
   webBrowser: boolean;
-  coreWebTest: boolean;
+  coreWebCompile: boolean;
   full: boolean;
   appTasks: string[];
 }
@@ -22,9 +22,9 @@ const FULL_FILES = new Set([
   ".github/workflows/pipeline.yml",
 ]);
 const FULL_PREFIXES = [".github/actions/"];
+const WEB_CHANGELOG_FILES = new Set(["docs/CHANGELOG.md", "docs/CHANGELOG.en.md"]);
 const WEB_DOC_FILES = new Set([
-  "docs/CHANGELOG.md",
-  "docs/CHANGELOG.en.md",
+  ...WEB_CHANGELOG_FILES,
   "docs/product.md",
   ...["apps", "diagnostics", "home", "settings"].flatMap((screen) => [
     `docs/assets/screenshot-${screen}.png`,
@@ -55,9 +55,10 @@ const WEB_BROWSER_FILES = new Set([
   "apps/web/scripts/privacy.ts",
   "apps/web/scripts/test-browser-docker.ts",
   "apps/web/scripts/build-performance.ts",
-  ...WEB_DOC_FILES,
+  // 更新日志解析与渲染已由 web#test:unit 与 astro build 守卫，纯改日志文案不拉起浏览器容器。
+  ...[...WEB_DOC_FILES].filter((path) => !WEB_CHANGELOG_FILES.has(path)),
 ]);
-const CORE_WEB_TEST_PREFIXES = ["apps/app/core/", "apps/app/gradle/", "apps/app/kotlin-js-store/"];
+const CORE_WEB_COMPILE_PREFIXES = ["apps/app/core/", "apps/app/gradle/", "apps/app/kotlin-js-store/"];
 const isAppRootBuildFile = (path: string) =>
   path.startsWith("apps/app/") && !path.slice("apps/app/".length).includes("/") && !path.endsWith(".md");
 
@@ -72,9 +73,9 @@ export function classifyChanges(files: readonly string[] | null): ChangeSet {
       web: true,
       webKmp: true,
       webBrowser: true,
-      coreWebTest: true,
+      coreWebCompile: true,
       full: true,
-      appTasks: [...ANDROID_FULL_VERIFY_TASKS, ...CORE_WEB_TEST_TASKS],
+      appTasks: [...ANDROID_FULL_VERIFY_TASKS, ...CORE_WEB_COMPILE_TASKS],
     };
   }
   const androidTasks = selectAndroidVerifyTasks(files, false);
@@ -86,17 +87,17 @@ export function classifyChanges(files: readonly string[] | null): ChangeSet {
     (path) => WEB_BROWSER_PREFIXES.some((prefix) => path.startsWith(prefix)) || WEB_BROWSER_FILES.has(path),
   );
   const web = webKmp || webBrowser || files.some((path) => path.startsWith("apps/web/") || WEB_DOC_FILES.has(path));
-  const coreWebTest = files.some(
-    (path) => CORE_WEB_TEST_PREFIXES.some((prefix) => path.startsWith(prefix)) || isAppRootBuildFile(path),
+  const coreWebCompile = files.some(
+    (path) => CORE_WEB_COMPILE_PREFIXES.some((prefix) => path.startsWith(prefix)) || isAppRootBuildFile(path),
   );
   // 与 Android 构建、lint、宿主测试并入同一 app_tasks，在单次 Gradle 调用中共享配置并并发执行。
-  const appTasks = coreWebTest ? [...androidTasks, ...CORE_WEB_TEST_TASKS] : androidTasks;
+  const appTasks = coreWebCompile ? [...androidTasks, ...CORE_WEB_COMPILE_TASKS] : androidTasks;
   return {
     app: appTasks.length > 0,
     web,
     webKmp,
     webBrowser,
-    coreWebTest,
+    coreWebCompile,
     full: false,
     appTasks,
   };
@@ -107,8 +108,8 @@ function changedFiles(root: string, base: string | undefined, head: string) {
   for (const sha of [base, head])
     if (run("git", ["cat-file", "-e", `${sha}^{commit}`], { cwd: root, check: false, capture: true }).status !== 0)
       return null;
-  return run("git", ["diff", "--name-only", "--no-renames", `${base}...${head}`], { cwd: root, capture: true })
-    .stdout.split("\n")
+  return run("git", ["diff", "--name-only", "--no-renames", "-z", `${base}...${head}`], { cwd: root, capture: true })
+    .stdout.split("\0")
     .filter(Boolean);
 }
 
@@ -156,7 +157,7 @@ if (isMain(import.meta.url))
     const fields: Record<string, string | boolean> = {
       app: changes.app,
       app_tasks: changes.appTasks.join(" "),
-      core_web_test: changes.coreWebTest,
+      core_web_compile: changes.coreWebCompile,
       web: changes.web,
       web_kmp: changes.webKmp,
       web_browser: changes.webBrowser,

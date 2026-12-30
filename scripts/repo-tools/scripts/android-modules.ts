@@ -27,7 +27,8 @@ export const MODULE_TEST_TASKS: Record<string, readonly string[]> = {
   e2e: [],
 };
 
-export const CORE_WEB_TEST_TASKS: readonly string[] = [":core:jsBrowserTest", ":core:wasmJsBrowserTest"];
+// :core 仅含纯 Kotlin commonMain 源码，规则逻辑已在 JVM 宿主测试全量验证；跨平台侧仅守卫 JS/Wasm 编译契约，不再启动浏览器重跑。
+export const CORE_WEB_COMPILE_TASKS: readonly string[] = [":core:compileKotlinJs", ":core:compileKotlinWasmJs"];
 
 export const ANDROID_HOST_TEST_TASKS: readonly string[] = [
   ":core:testAndroidHostTest",
@@ -129,4 +130,24 @@ export function selectAndroidVerifyTasks(changedFiles: readonly string[] | null,
     for (const task of MODULE_TEST_TASKS[module]) selected.add(task);
   }
   return ANDROID_FULL_VERIFY_TASKS.filter((task) => selected.has(task));
+}
+
+/** 按改动文件与模块依赖闭包仅裁剪宿主单测任务（跳过构建、lint 与实机套件编译），用于日常增量回归。 */
+export function selectAndroidTestTasks(changedFiles: readonly string[] | null, full: boolean): string[] {
+  if (full || changedFiles === null) return [...ANDROID_HOST_TEST_TASKS];
+  const direct = new Set<string>();
+  for (const file of changedFiles) {
+    const target = classifyAppFile(file);
+    if (target === "full") return [...ANDROID_HOST_TEST_TASKS];
+    if (target && target !== "ignore") direct.add(target);
+  }
+  if (direct.size === 0) return [];
+
+  const closure = affectedAndroidModules(direct);
+  const selected = new Set<string>();
+  for (const module of Object.keys(MODULE_TEST_TASKS)) {
+    if (!closure.has(module)) continue;
+    for (const task of MODULE_TEST_TASKS[module]) selected.add(task);
+  }
+  return ANDROID_HOST_TEST_TASKS.filter((task) => selected.has(task));
 }
