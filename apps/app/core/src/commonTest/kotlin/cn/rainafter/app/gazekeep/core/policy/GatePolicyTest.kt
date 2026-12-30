@@ -85,6 +85,61 @@ class GatePolicyTest {
     assertEquals(skip(SkipReason.InCall), decide(inCall, config(AppFilterMode.All)))
   }
 
+  @Test fun allCallAudioModesSkipWhileNonCallModesProceed() {
+    val all = config(AppFilterMode.All)
+    // 2=MODE_IN_CALL, 3=MODE_IN_COMMUNICATION(VoIP), 5=MODE_CALL_SCREENING
+    for (callMode in listOf(2, 3, 5)) {
+      assertEquals(
+        skip(SkipReason.InCall),
+        decide(input(reader).copy(audioMode = callMode), all),
+        "audioMode=$callMode",
+      )
+    }
+    for (nonCallMode in listOf(0, 1, 4)) {
+      assertEquals(
+        GateDecision.Proceed,
+        decide(input(reader).copy(audioMode = nonCallMode), all),
+        "audioMode=$nonCallMode",
+      )
+    }
+  }
+
+  @Test fun frontCameraBusySkipsAfterInCallAndBeforePocket() {
+    val all = config(AppFilterMode.All)
+    assertEquals(
+      skip(SkipReason.CameraBusy),
+      decide(input(reader).copy(frontCameraAvailable = false), all),
+    )
+    assertEquals(
+      skip(SkipReason.CameraBusy),
+      decide(input(reader).copy(frontCameraAvailable = false, proximityNear = true), all),
+    )
+    assertEquals(
+      skip(SkipReason.InCall),
+      decide(input(reader).copy(audioMode = 3, frontCameraAvailable = false), all),
+    )
+  }
+
+  @Test fun tooDarkRepeatedlyEnforcesStreakAndLuxThresholds() {
+    val all = config(AppFilterMode.All)
+    assertEquals(
+      GateDecision.Proceed,
+      GatePolicy.decide(input(reader).copy(lux = 1f), GateContext(darkUnknownStreak = 1), all),
+    )
+    assertEquals(
+      GateDecision.Proceed,
+      GatePolicy.decide(input(reader).copy(lux = 3f), GateContext(darkUnknownStreak = 2), all),
+    )
+    assertEquals(
+      skip(SkipReason.TooDarkRepeatedly),
+      GatePolicy.decide(input(reader).copy(lux = 2.99f), GateContext(darkUnknownStreak = 2), all),
+    )
+    assertEquals(
+      GateDecision.Proceed,
+      GatePolicy.decide(input(reader).copy(lux = null), GateContext(darkUnknownStreak = 3), all),
+    )
+  }
+
   // 运行器先以空传感器读数判定，放行后才打开传感器窗口；缺失读数绝不能导致跳过。
   @Test fun missingSensorReadingsNeverSkip() {
     val noSensors = input(reader).copy(proximityNear = null, lux = null, faceDown = null)

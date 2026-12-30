@@ -95,17 +95,28 @@ class AttentionPolicyTest {
 
   @Test
   fun judgeFeaturesUsesSafeDefaults() {
-    val features = FaceFeatures(0f, 0f, null, 0.9f, 0.5f, 1)
+    val leftMissing = FaceFeatures(0f, 0f, null, 0.9f, 0.5f, 1)
     assertEquals(
       FrameVerdict.NotLooking(FrameVerdict.Reason.EyesClosed),
-      judgeFeatures(features, Sensitivity.Standard),
+      judgeFeatures(leftMissing, Sensitivity.Standard),
     )
-    assertIs<FrameVerdict.Looking>(judgeFeatures(features, Sensitivity.Loose))
+    assertIs<FrameVerdict.Looking>(judgeFeatures(leftMissing, Sensitivity.Loose))
+
+    val rightMissing = FaceFeatures(0f, 0f, 0.9f, null, 0.5f, 1)
+    assertEquals(
+      FrameVerdict.NotLooking(FrameVerdict.Reason.EyesClosed),
+      judgeFeatures(rightMissing, Sensitivity.Standard),
+    )
+    assertIs<FrameVerdict.Looking>(judgeFeatures(rightMissing, Sensitivity.Loose))
   }
 
   @Test
-  fun judgeFeaturesRejectsMultipleFacesAndSmallFaces() {
+  fun judgeFeaturesRejectsNoFaceHeadTurnedMultipleFacesAndSmallFaces() {
     val t = ClassifierThresholds()
+    assertEquals(
+      FrameVerdict.NotLooking(FrameVerdict.Reason.NoFace),
+      judgeFeatures(FaceFeatures(0f, 0f, 1f, 1f, 0.5f, 0), Sensitivity.Loose, t),
+    )
     assertEquals(
       FrameVerdict.NotLooking(FrameVerdict.Reason.MultipleFaces),
       judgeFeatures(FaceFeatures(0f, 0f, 1f, 1f, 0.5f, 2), Sensitivity.Standard, t),
@@ -113,6 +124,41 @@ class AttentionPolicyTest {
     assertEquals(
       FrameVerdict.NotLooking(FrameVerdict.Reason.FaceTooSmall),
       judgeFeatures(FaceFeatures(0f, 0f, 1f, 1f, 0.1f, 1), Sensitivity.Standard, t),
+    )
+    assertEquals(
+      FrameVerdict.NotLooking(FrameVerdict.Reason.HeadTurned),
+      judgeFeatures(FaceFeatures(t.maxYawDeg + 0.5f, 0f, 1f, 1f, 0.5f, 1), Sensitivity.Loose, t),
+    )
+    assertEquals(
+      FrameVerdict.NotLooking(FrameVerdict.Reason.HeadTurned),
+      judgeFeatures(FaceFeatures(0f, -(t.maxPitchDeg + 0.5f), 1f, 1f, 0.5f, 1), Sensitivity.Loose, t),
+    )
+    assertIs<FrameVerdict.Looking>(
+      judgeFeatures(FaceFeatures(t.maxYawDeg, -t.maxPitchDeg, 1f, 1f, t.minFaceWidthRatio, 1), Sensitivity.Standard, t),
+    )
+  }
+
+  @Test
+  fun mixedAwayAndUnknownFramesResolveByMajorityOrFallbackToUnknown() {
+    val tieThenLooking = AttentionVoter()
+    assertEquals(VoteState.Continue, tieThenLooking.offer(FrameVerdict.NotLooking(FrameVerdict.Reason.EyesClosed)))
+    assertEquals(VoteState.Continue, tieThenLooking.offer(FrameVerdict.NotLooking(FrameVerdict.Reason.TooDark)))
+    assertEquals(VoteState.Decided(Attention.Unknown), tieThenLooking.offer(FrameVerdict.Looking))
+
+    val tieThenAway = AttentionVoter()
+    tieThenAway.offer(FrameVerdict.NotLooking(FrameVerdict.Reason.EyesClosed))
+    tieThenAway.offer(FrameVerdict.NotLooking(FrameVerdict.Reason.TooDark))
+    assertEquals(
+      VoteState.Decided(Attention.Away),
+      tieThenAway.offer(FrameVerdict.NotLooking(FrameVerdict.Reason.HeadTurned)),
+    )
+
+    val tieThenUnknown = AttentionVoter()
+    tieThenUnknown.offer(FrameVerdict.NotLooking(FrameVerdict.Reason.EyesClosed))
+    tieThenUnknown.offer(FrameVerdict.NotLooking(FrameVerdict.Reason.TooDark))
+    assertEquals(
+      VoteState.Decided(Attention.Unknown),
+      tieThenUnknown.offer(FrameVerdict.NotLooking(FrameVerdict.Reason.MultipleFaces)),
     )
   }
 }
