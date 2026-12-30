@@ -14,7 +14,8 @@
   ```
 - **全仓与工程级门禁**：
   ```bash
-  pnpm verify                              # 仓库工具门禁 + Android 综合门禁（单次 Gradle 调用）
+  pnpm verify                              # 仓库工具门禁（复用 Turbo 缓存）+ Android 综合门禁（单次 Gradle 调用）
+  pnpm --filter @gazekeep/app test:changed # 本地增量宿主单测（按 git 改动依赖闭包执行，跳过 lint 与编译）
   pnpm --filter @gazekeep/app verify       # Android 构建、lint、全部主机单测/UI 测试与 e2e 编译
   pnpm --filter web build                  # 完整构建官网（含 KMP Wasm/JS 展示包与隐私文案校验）
   pnpm --filter web test:unit              # 官网 Node 单元测试

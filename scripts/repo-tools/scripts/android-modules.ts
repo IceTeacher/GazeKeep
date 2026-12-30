@@ -131,3 +131,23 @@ export function selectAndroidVerifyTasks(changedFiles: readonly string[] | null,
   }
   return ANDROID_FULL_VERIFY_TASKS.filter((task) => selected.has(task));
 }
+
+/** 按改动文件与模块依赖闭包仅裁剪宿主单测任务（跳过构建、lint 与实机套件编译），用于日常增量回归。 */
+export function selectAndroidTestTasks(changedFiles: readonly string[] | null, full: boolean): string[] {
+  if (full || changedFiles === null) return [...ANDROID_HOST_TEST_TASKS];
+  const direct = new Set<string>();
+  for (const file of changedFiles) {
+    const target = classifyAppFile(file);
+    if (target === "full") return [...ANDROID_HOST_TEST_TASKS];
+    if (target && target !== "ignore") direct.add(target);
+  }
+  if (direct.size === 0) return [];
+
+  const closure = affectedAndroidModules(direct);
+  const selected = new Set<string>();
+  for (const module of Object.keys(MODULE_TEST_TASKS)) {
+    if (!closure.has(module)) continue;
+    for (const task of MODULE_TEST_TASKS[module]) selected.add(task);
+  }
+  return ANDROID_HOST_TEST_TASKS.filter((task) => selected.has(task));
+}

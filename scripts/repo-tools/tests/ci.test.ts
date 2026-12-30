@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { classifyChanges, verifiedSource } from "../scripts/ci-changes.ts";
-import { ANDROID_FULL_VERIFY_TASKS, CORE_WEB_COMPILE_TASKS } from "../scripts/android-modules.ts";
+import {
+  ANDROID_FULL_VERIFY_TASKS,
+  ANDROID_HOST_TEST_TASKS,
+  CORE_WEB_COMPILE_TASKS,
+  selectAndroidTestTasks,
+} from "../scripts/android-modules.ts";
 import { run } from "../scripts/common.ts";
 import { checkWebDeploy } from "../scripts/check-web-deploy.ts";
 
@@ -204,6 +209,24 @@ test("改动范围按工程与模块依赖闭包归类，不再对无关工作�
     full: false,
     appTasks: [...ANDROID_FULL_VERIFY_TASKS],
   });
+});
+
+test("本地增量宿主单测按依赖闭包裁剪且跳过构建、lint 与 e2e 编译", () => {
+  assert.deepEqual(selectAndroidTestTasks(["docs/index.md", "apps/web/src/pages/zh/index.astro"], false), []);
+  assert.deepEqual(selectAndroidTestTasks(["apps/app/e2e/src/main/kotlin/A.kt"], false), []);
+  assert.deepEqual(selectAndroidTestTasks(["apps/app/backend/shizuku/src/main/kotlin/A.kt"], false), [
+    ":backend:shizuku:testDebugUnitTest",
+    ":android:testDebugUnitTest",
+  ]);
+  assert.deepEqual(selectAndroidTestTasks(["apps/app/shared/src/commonMain/kotlin/A.kt"], false), [
+    ":android:testDebugUnitTest",
+    ":shared:testAndroidHostTest",
+  ]);
+  assert.deepEqual(selectAndroidTestTasks(["apps/app/gradle/libs.versions.toml"], false), [...ANDROID_HOST_TEST_TASKS]);
+  assert.deepEqual(selectAndroidTestTasks(null, false), [...ANDROID_HOST_TEST_TASKS]);
+  assert.deepEqual(selectAndroidTestTasks(["apps/app/xposed/src/main/kotlin/A.kt"], true), [
+    ...ANDROID_HOST_TEST_TASKS,
+  ]);
 });
 
 test("根配置、锁文件、主流水线或未知基线触发全量回归", () => {

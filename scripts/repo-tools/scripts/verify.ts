@@ -1,20 +1,20 @@
 import { join } from "node:path";
 import { cli, context, run } from "./common.ts";
 
+const VERIFY_TASKS = [
+  "verify:docs",
+  "verify:agent-assets",
+  "verify:architecture",
+  "verify:lsposed-repo",
+  "lint",
+  "test",
+];
+
 await cli(() => {
+  // 在 Turbo 任务图中运行时，turbo.json 已通过 dependsOn 并行且按缓存调度全部子检查。
+  if (process.env.TURBO_HASH) return;
   const { root } = context();
-  const directory = join(root, "scripts/repo-tools");
-  for (const script of ["check-docs", "check-agent-assets", "check-architecture", "lsposed-repo"])
-    run(process.execPath, [join(directory, `scripts/${script}.ts`), "--root", root], {
-      cwd: root,
-    });
-  run(
-    join(root, "node_modules/.bin/oxlint"),
-    ["--config", join(root, ".oxlintrc.json"), "--deny-warnings", directory],
-    {
-      cwd: root,
-    },
-  );
-  run(join(root, "node_modules/.bin/tsc"), ["-p", join(directory, "tsconfig.json")], { cwd: root });
-  run(process.execPath, ["--test", "tests/*.test.ts"], { cwd: directory });
+  run(join(root, "node_modules/.bin/turbo"), ["run", ...VERIFY_TASKS, "--filter=@gazekeep/repo-tools"], {
+    cwd: root,
+  });
 });

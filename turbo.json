@@ -23,6 +23,10 @@
     "verify:agent-assets": { "cache": false },
     "verify:architecture": { "cache": false },
     "verify:lsposed-repo": { "cache": false },
+    "@gazekeep/repo-tools#verify": {
+      "dependsOn": ["verify:docs", "verify:agent-assets", "verify:architecture", "verify:lsposed-repo", "lint", "test"],
+      "cache": false
+    },
     "@gazekeep/repo-tools#verify:agent-assets": {
       "inputs": [
         "$TURBO_DEFAULT$",
