@@ -54,6 +54,24 @@ val robolectricSdkDir = prepareRobolectricSdks.map { it.destinationDir }
 val robolectricModules = setOf(":android", ":shared", ":backend:lsposed")
 
 subprojects {
+  // 测试源码仅在宿主 JVM/Robolectric 或独立 e2e 套件运行，不进入发行 APK；跳过各模块测试源 Lint 分析以显著加速 lintDebug。
+  plugins.withId("com.android.application") {
+    extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
+      lint.ignoreTestSources = true
+    }
+  }
+  plugins.withId("com.android.library") {
+    extensions.configure<com.android.build.api.dsl.LibraryExtension> {
+      lint.ignoreTestSources = true
+    }
+  }
+  plugins.withId("com.android.kotlin.multiplatform.library") {
+    extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
+      extensions.configure<com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryExtension>("android") {
+        lint.ignoreTestSources = true
+      }
+    }
+  }
   if (path in robolectricModules) {
     tasks.withType<Test>().configureEach {
       if (name.contains("UnitTest") || name.contains("HostTest")) {
