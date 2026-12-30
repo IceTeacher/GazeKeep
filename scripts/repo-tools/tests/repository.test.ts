@@ -235,6 +235,84 @@ describe("仓库文档与架构守卫", { concurrency: 4 }, () => {
     assert.equal(gatedOk.status, 0, gatedOk.stderr);
   });
 
+  test("架构检查阻断 Robolectric Activity 生命周期测试滥用 Dispatchers.Unconfined 并允许纯单测与显式豁免", async (t) => {
+    const f = fixture(t);
+    const modules = [
+      "android",
+      "e2e",
+      "shared",
+      "core",
+      "engine",
+      "backend:a11y",
+      "backend:shizuku",
+      "backend:lsposed",
+      "xposed",
+      "bridge:protocol",
+      "hidden-api-stubs",
+    ];
+    f.write("apps/app/settings.gradle.kts", modules.map((m) => `include(":${m}")`).join("\n"));
+    for (const m of modules) f.write(`apps/app/${m.replaceAll(":", "/")}/build.gradle.kts`, "");
+
+    // 非生命周期测试函数使用 Dispatchers.Unconfined、与独立生命周期测试共存时应放行。
+    f.write(
+      "apps/app/android/src/test/kotlin/cn/rainafter/app/gazekeep/platform/SampleLifecycleTest.kt",
+      [
+        "package cn.rainafter.app.gazekeep.platform",
+        "@RunWith(RobolectricTestRunner::class)",
+        "class SampleLifecycleTest {",
+        "  @Test fun pureUnitCase() {",
+        "    val scope = CoroutineScope(Dispatchers.Unconfined)",
+        "  }",
+        "  @Test fun survivesDestroy() {",
+        "    val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()",
+        "    controller.destroy()",
+        "  }",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    assert.equal((await f.check("check-architecture.ts")).status, 0);
+
+    // 同一生命周期测试函数内同时使用 buildActivity/destroy 与 Dispatchers.Unconfined 必须阻断。
+    f.write(
+      "apps/app/android/src/test/kotlin/cn/rainafter/app/gazekeep/platform/SampleLifecycleTest.kt",
+      [
+        "package cn.rainafter.app.gazekeep.platform",
+        "@RunWith(RobolectricTestRunner::class)",
+        "class SampleLifecycleTest {",
+        "  @Test fun fakeAsyncDestroy() {",
+        "    val scope = CoroutineScope(Dispatchers.Unconfined)",
+        "    val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()",
+        "    controller.destroy()",
+        "  }",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    const blocked = await f.check("check-architecture.ts");
+    assert.notEqual(blocked.status, 0);
+    assert.match(blocked.stderr, /Dispatchers\.Unconfined/);
+    assert.match(blocked.stderr, /CountDownLatch/);
+
+    // 显式注明 // unconfined-ok: <原因> 时放行。
+    f.write(
+      "apps/app/android/src/test/kotlin/cn/rainafter/app/gazekeep/platform/SampleLifecycleTest.kt",
+      [
+        "package cn.rainafter.app.gazekeep.platform",
+        "@RunWith(RobolectricTestRunner::class)",
+        "class SampleLifecycleTest {",
+        "  @Test fun explicitlyOptedOut() {",
+        "    val scope = CoroutineScope(Dispatchers.Unconfined) // unconfined-ok: 仅同步初始化非 IO 状态",
+        "    val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()",
+        "    controller.destroy()",
+        "  }",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    assert.equal((await f.check("check-architecture.ts")).status, 0);
+  });
+
   test("双语聚合 CHANGELOG 校验版本配对、章节结构与提取指定版本", async (t) => {
     const f = fixture(t);
     f.docs();

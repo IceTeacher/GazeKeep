@@ -1,0 +1,137 @@
+import { join } from "node:path";
+import { classifyChanges } from "./ci-changes.ts";
+import { analyzePrHygiene, inspectGitRange } from "./check-pr-hygiene.ts";
+import { cli, context, isMain, run } from "./common.ts";
+
+export interface PrePrPlanOptions {
+  base: string;
+  skipTests: boolean;
+}
+
+export interface PrePrPlan {
+  base: string;
+  changedFiles: string[];
+  runAppTests: boolean;
+  runWebQuality: boolean;
+}
+
+const DEFAULT_BASE_CANDIDATES = ["origin/dev", "dev", "origin/main", "main"] as const;
+
+export function detectBaseRef(root: string, explicitBase?: string): string {
+  if (explicitBase) return explicitBase;
+  for (const candidate of DEFAULT_BASE_CANDIDATES) {
+    const check = run("git", ["rev-parse", "--verify", "--quiet", candidate], {
+      cwd: root,
+      capture: true,
+      check: false,
+    });
+    if (check.status === 0) return candidate;
+  }
+  throw new Error(
+    "无法自动解析默认 PR 基准分支（尝试 origin/dev、dev、origin/main、main 均失败），请显式传 --base <ref>",
+  );
+}
+
+export function buildPrePrPlan(changedFiles: string[], options: PrePrPlanOptions): PrePrPlan {
+  const classified = classifyChanges(changedFiles);
+  return {
+    base: options.base,
+    changedFiles,
+    runAppTests: !options.skipTests && classified.app,
+    runWebQuality: !options.skipTests && classified.web,
+  };
+}
+
+function collectRangeAndLocalFiles(root: string, base: string): string[] {
+  const fromRange = run("git", ["diff", "--name-only", "--no-renames", "-z", `${base}...HEAD`], {
+    cwd: root,
+    capture: true,
+  }).stdout;
+  const fromLocal = run("git", ["diff", "--name-only", "--no-renames", "-z", "HEAD"], {
+    cwd: root,
+    capture: true,
+  }).stdout;
+  const untracked = run("git", ["ls-files", "--others", "--exclude-standard", "-z"], {
+    cwd: root,
+    capture: true,
+  }).stdout;
+  return [
+    ...new Set([...fromRange.split("\0"), ...fromLocal.split("\0"), ...untracked.split("\0")].filter(Boolean)),
+  ].sort();
+}
+
+function currentBranchName(root: string): string {
+  return run("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: root, capture: true }).stdout.trim();
+}
+
+if (isMain(import.meta.url))
+  await cli(() => {
+    const { root, values } = context({
+      base: { type: "string" },
+      "skip-tests": { type: "boolean" },
+      "no-strict-hygiene": { type: "boolean" },
+      "dry-run": { type: "boolean" },
+    });
+    const base = detectBaseRef(root, values.base);
+    const headRef = currentBranchName(root);
+    const baseRef = base.replace(/^origin\//, "");
+    const changedFiles = collectRangeAndLocalFiles(root, base);
+    const plan = buildPrePrPlan(changedFiles, { base, skipTests: Boolean(values["skip-tests"]) });
+
+    console.log(
+      `[verify:pr] 基准=${base}，当前分支=${headRef}，受影响文件=${changedFiles.length}（appTests=${plan.runAppTests}, webQuality=${plan.runWebQuality}）`,
+    );
+    if (values["dry-run"]) return;
+
+    const turboBin = join(root, "node_modules/.bin/turbo");
+    run(
+      turboBin,
+      [
+        "run",
+        "verify:docs",
+        "verify:agent-assets",
+        "verify:architecture",
+        "verify:lsposed-repo",
+        "lint",
+        "test",
+        "--filter=@gazekeep/repo-tools",
+      ],
+      { cwd: root },
+    );
+
+    run(process.execPath, [join(root, "scripts/repo-tools/scripts/hook-files.ts"), "all", "--check"], { cwd: root });
+    run("git", ["diff", "--check", `${base}...HEAD`], { cwd: root });
+    run("git", ["diff", "--check"], { cwd: root });
+
+    const metrics = inspectGitRange(root, base, "HEAD", { baseRef, headRef });
+    const hygiene = analyzePrHygiene(metrics);
+    for (const note of hygiene.notes) console.log(note);
+    if (hygiene.warnings.length > 0) {
+      const details = hygiene.warnings.map((w) => `- [${w.code}] ${w.message}`).join("\n");
+      if (values["no-strict-hygiene"]) {
+        console.warn(`[verify:pr] PR 卫生告警（已指定 --no-strict-hygiene 放行）：\n${details}`);
+      } else {
+        throw new Error(
+          `PR 卫生门禁拦截（请先按提示拆分分支或折叠自修提交；仅在确认豁免时追加 --no-strict-hygiene）：\n${details}`,
+        );
+      }
+    } else {
+      console.log(
+        `[verify:pr] PR 卫生通过（提交 ${metrics.commitCount} 个，生产源码 ${metrics.prodNetLines} 行 / ${metrics.prodFiles.length} 文件）`,
+      );
+    }
+
+    if (plan.runAppTests) {
+      run(
+        process.execPath,
+        [join(root, "scripts/repo-tools/scripts/android-task.ts"), "test-changed", "--base", base],
+        {
+          cwd: root,
+        },
+      );
+    }
+    if (plan.runWebQuality) {
+      run(turboBin, ["run", "lint", "check", "test:unit", "--filter=web"], { cwd: root });
+    }
+    console.log("[verify:pr] 全部发 PR 前本地硬门禁通过。");
+  });

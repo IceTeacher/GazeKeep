@@ -47,6 +47,10 @@ const ANDROID_LOG_ALIAS = /\bimport\s+android\s*\.\s*util\s*\.\s*Log\s+as\b/;
 const ANDROID_LOG_MEMBER_IMPORT = /\bimport\s+android\s*\.\s*util\s*\.\s*Log\s*\.\s*(?:\*|[A-Za-z_]\w*)/;
 const ANDROID_LOG_REF = /\b(?:android\s*\.\s*util\s*\.\s*)?Log\s*::/;
 const NON_DEBUG_LOG_CALL = /\bLog\s*\.\s*(?!d\b)[A-Za-z_]\w*\s*\(/;
+const ROBOLECTRIC_RUNNER = /\bRobolectricTestRunner\b/;
+const LIFECYCLE_TEST_SIGNAL = /\b(?:buildActivity|ActivityScenario)\b|\.\s*destroy\s*\(/;
+const UNCONFINED_DISPATCHER = /\bDispatchers\s*\.\s*Unconfined\b/;
+const UNCONFINED_OPT_OUT = /\/\/\s*unconfined-ok\s*:/;
 
 /** 剥离 Kotlin 注释与字符串字面量文本，保留 `${...}` 模板内可执行代码及换行符数以保持行号精确。 */
 function stripKotlinCommentsAndStrings(content: string): string {
@@ -390,6 +394,53 @@ function findUngatedDebugLogLines(stripped: string): number[] {
   return ungatedLines;
 }
 
+/** 检测 Robolectric Activity 生命周期 @Test 方法内是否混用 Dispatchers.Unconfined（除非该行显式注明 // unconfined-ok:）。 */
+function findRobolectricLifecycleUnconfinedLines(rawContent: string, stripped: string): number[] {
+  if (!ROBOLECTRIC_RUNNER.test(stripped) || !UNCONFINED_DISPATCHER.test(stripped)) return [];
+  const rawLines = rawContent.split("\n");
+  const strippedLines = stripped.split("\n");
+  const violationsFound: number[] = [];
+
+  for (let i = 0; i < strippedLines.length; i++) {
+    if (!/@\s*Test\b/.test(strippedLines[i])) continue;
+    let bodyStartLine = -1;
+    let braceDepth = 0;
+    let started = false;
+    let bodyEndLine = -1;
+    for (let j = i; j < strippedLines.length; j++) {
+      const line = strippedLines[j];
+      for (const ch of line) {
+        if (ch === "{") {
+          if (!started) {
+            started = true;
+            bodyStartLine = j;
+          }
+          braceDepth++;
+        } else if (ch === "}" && started) {
+          braceDepth--;
+          if (braceDepth === 0) {
+            bodyEndLine = j;
+            break;
+          }
+        }
+      }
+      if (bodyEndLine >= 0) break;
+      if (!started && j > i + 6) break;
+    }
+    if (bodyStartLine < 0 || bodyEndLine < bodyStartLine) continue;
+    const bodyText = strippedLines.slice(bodyStartLine, bodyEndLine + 1).join("\n");
+    if (LIFECYCLE_TEST_SIGNAL.test(bodyText)) {
+      for (let lineIdx = bodyStartLine; lineIdx <= bodyEndLine; lineIdx++) {
+        if (UNCONFINED_DISPATCHER.test(strippedLines[lineIdx]) && !UNCONFINED_OPT_OUT.test(rawLines[lineIdx] ?? "")) {
+          violationsFound.push(lineIdx + 1);
+        }
+      }
+    }
+    i = bodyEndLine;
+  }
+  return violationsFound;
+}
+
 export function violations(root: string) {
   const android = join(root, "apps/app");
   const errors: string[] = [];
@@ -412,8 +463,21 @@ export function violations(root: string) {
       const kotlin = parts.indexOf("kotlin");
       if (pkg && kotlin >= 0 && parts.slice(kotlin + 1, -1).join(".") !== pkg)
         errors.push(`${relative(root, source)}: 目录与包名 ${pkg} 不一致`);
-      if (parts[0].toLowerCase().includes("test") || (["core", "shared"].includes(module) && parts[0] !== "commonMain"))
+      if (
+        parts[0].toLowerCase().includes("test") ||
+        (["core", "shared"].includes(module) && parts[0] !== "commonMain")
+      ) {
+        if (parts[0].toLowerCase().includes("test")) {
+          const relTest = relative(root, source).replaceAll(sep, "/");
+          const strippedTest = stripKotlinCommentsAndStrings(content);
+          for (const lineNo of findRobolectricLifecycleUnconfinedLines(content, strippedTest)) {
+            errors.push(
+              `${relTest}:${lineNo}: Robolectric Activity 生命周期测试禁止使用 Dispatchers.Unconfined 抹平异步取消窗口（请改用真实生产装配 + CountDownLatch/门控流；如确需同步调度请在该行注明 // unconfined-ok: <原因>）`,
+            );
+          }
+        }
         continue;
+      }
       const rel = relative(root, source).replaceAll(sep, "/");
       const lines = content.split("\n");
       lines.forEach((line, i) => {
