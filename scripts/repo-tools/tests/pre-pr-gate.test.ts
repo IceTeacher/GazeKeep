@@ -74,23 +74,58 @@ test("工作区未提交的本地 Android 改动纳入完整改动集并选中�
   assert.deepEqual(plan.appTestTasks, [":engine:testDebugUnitTest", ":android:testDebugUnitTest"]);
 });
 
-test("detectBaseRef 在独立仓库中按 dev -> main 顺序回退解析默认基准", (t) => {
+test("detectBaseRef 按当前分支选择默认基准：主题分支选 dev，dev 晋升选 main，缺少目标时报错", (t) => {
   const root = mkdtempSync(join(tmpdir(), "gazekeep pre-pr base "));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const git = (...args: string[]) => run("git", args, { cwd: root, capture: true }).stdout.trim();
-  git("init", "--quiet", "--initial-branch=dev");
+  git("init", "--quiet", "--initial-branch=main");
   git("config", "user.name", "Test");
   git("config", "user.email", "test@example.invalid");
   git("config", "commit.gpgsign", "false");
   writeFileSync(join(root, "README.md"), "# test\n");
   git("add", "--", "README.md");
   git("commit", "--quiet", "-m", "chore(docs): 🔨 初始化测试仓库");
-  git("checkout", "--quiet", "-b", "chore/sample");
-  assert.equal(detectBaseRef(root), "dev");
 
-  mkdirSync(join(root, "docs"), { recursive: true });
-  writeFileSync(join(root, "docs/a.md"), "# a\n");
+  // 模拟 dev 分支存在且已推送 origin/dev，并且领先 main 一个 engine 提交。
+  git("checkout", "--quiet", "-b", "dev");
+  mkdirSync(join(root, "apps/app/engine/src/main/kotlin"), { recursive: true });
+  writeFileSync(join(root, "apps/app/engine/src/main/kotlin/ReleaseFeature.kt"), "class ReleaseFeature\n");
+  git("add", "--", "apps/app/engine/src/main/kotlin/ReleaseFeature.kt");
+  git("commit", "--quiet", "-m", "feat(engine): ✨ 新增引擎能力");
+  git("update-ref", "refs/remotes/origin/dev", "HEAD");
+
+  // 在 dev 分支上默认基准必须落到 main（而非 origin/dev），才能识别 dev -> main 晋升范围与受影响测试。
+  const devBase = detectBaseRef(root);
+  assert.equal(devBase, "main");
+  const devFiles = collectRangeAndLocalFiles(root, devBase);
+  assert.deepEqual(devFiles, ["apps/app/engine/src/main/kotlin/ReleaseFeature.kt"]);
+  const devPlan = buildPrePrPlan(devFiles, { base: devBase, skipTests: false });
+  assert.equal(devPlan.runAppTests, true);
+  assert.deepEqual(devPlan.appTestTasks, [":engine:testDebugUnitTest", ":android:testDebugUnitTest"]);
+  const promotionReport = analyzePrHygiene(
+    inspectGitRange(root, devBase, "HEAD", { baseRef: devBase, headRef: "dev", includeWorkingTree: true }),
+  );
+  assert.equal(promotionReport.isPromotionPr, true);
+
+  // 若同时存在 origin/main，dev 分支优先选择 origin/main。
+  git("update-ref", "refs/remotes/origin/main", "main");
+  assert.equal(detectBaseRef(root), "origin/main");
+
+  // 在主题分支上优先选择 origin/dev，显式参数始终优先生效。
+  git("checkout", "--quiet", "-b", "chore/sample");
+  assert.equal(detectBaseRef(root), "origin/dev");
   assert.equal(detectBaseRef(root, "HEAD"), "HEAD");
+
+  // 在 main 分支上不回退到 dev；存在 origin/main 时选 origin/main，缺失时显式报错要求 --base。
+  git("checkout", "--quiet", "main");
+  assert.equal(detectBaseRef(root), "origin/main");
+  git("update-ref", "-d", "refs/remotes/origin/main");
+  assert.throws(() => detectBaseRef(root), /--base/);
+
+  // 若 dev 分支缺少任何 main 基准，同样显式报错而不回退到 dev 自身。
+  git("checkout", "--quiet", "dev");
+  git("branch", "-D", "main");
+  assert.throws(() => detectBaseRef(root), /--base/);
 });
 
 test("严格 PR 卫生检查纳入工作区未提交与未跟踪改动以拦截混杂和超体量", (t) => {

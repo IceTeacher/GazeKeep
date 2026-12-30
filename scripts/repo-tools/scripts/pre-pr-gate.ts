@@ -17,11 +17,20 @@ export interface PrePrPlan {
   runWebQuality: boolean;
 }
 
-const DEFAULT_BASE_CANDIDATES = ["origin/dev", "dev", "origin/main", "main"] as const;
+const DEFAULT_TOPIC_BASE_CANDIDATES = ["origin/dev", "dev", "origin/main", "main"] as const;
+const DEFAULT_DEV_BASE_CANDIDATES = ["origin/main", "main"] as const;
+const DEFAULT_MAIN_BASE_CANDIDATES = ["origin/main"] as const;
 
-export function detectBaseRef(root: string, explicitBase?: string): string {
+export function detectBaseRef(root: string, explicitBase?: string, headRef?: string): string {
   if (explicitBase) return explicitBase;
-  for (const candidate of DEFAULT_BASE_CANDIDATES) {
+  const branch = headRef ?? currentBranchName(root);
+  const candidates =
+    branch === "dev"
+      ? DEFAULT_DEV_BASE_CANDIDATES
+      : branch === "main"
+        ? DEFAULT_MAIN_BASE_CANDIDATES
+        : DEFAULT_TOPIC_BASE_CANDIDATES;
+  for (const candidate of candidates) {
     const check = run("git", ["rev-parse", "--verify", "--quiet", candidate], {
       cwd: root,
       capture: true,
@@ -30,7 +39,7 @@ export function detectBaseRef(root: string, explicitBase?: string): string {
     if (check.status === 0) return candidate;
   }
   throw new Error(
-    "无法自动解析默认 PR 基准分支（尝试 origin/dev、dev、origin/main、main 均失败），请显式传 --base <ref>",
+    `无法为当前分支 ${branch} 自动解析默认 PR 基准分支（尝试 ${candidates.join("、")} 均失败），请显式传 --base <ref>`,
   );
 }
 
@@ -76,9 +85,9 @@ if (isMain(import.meta.url))
       "no-strict-hygiene": { type: "boolean" },
       "dry-run": { type: "boolean" },
     });
-    const base = detectBaseRef(root, values.base);
     const headRef = currentBranchName(root);
-    const baseRef = base.replace(/^origin\//, "");
+    const base = detectBaseRef(root, values.base, headRef);
+    const baseRef = base.replace(/^(?:refs\/remotes\/)?origin\//, "");
     const changedFiles = collectRangeAndLocalFiles(root, base);
     const plan = buildPrePrPlan(changedFiles, { base, skipTests: Boolean(values["skip-tests"]) });
 
