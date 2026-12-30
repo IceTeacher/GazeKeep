@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { selectAndroidTestTasks } from "./android-modules.ts";
 import { classifyChanges } from "./ci-changes.ts";
 import { analyzePrHygiene, inspectGitRange } from "./check-pr-hygiene.ts";
 import { cli, context, isMain, run } from "./common.ts";
@@ -12,6 +13,7 @@ export interface PrePrPlan {
   base: string;
   changedFiles: string[];
   runAppTests: boolean;
+  appTestTasks: string[];
   runWebQuality: boolean;
 }
 
@@ -34,15 +36,17 @@ export function detectBaseRef(root: string, explicitBase?: string): string {
 
 export function buildPrePrPlan(changedFiles: string[], options: PrePrPlanOptions): PrePrPlan {
   const classified = classifyChanges(changedFiles);
+  const appTestTasks = options.skipTests ? [] : selectAndroidTestTasks(changedFiles, classified.full);
   return {
     base: options.base,
     changedFiles,
-    runAppTests: !options.skipTests && classified.app,
+    runAppTests: appTestTasks.length > 0,
+    appTestTasks,
     runWebQuality: !options.skipTests && classified.web,
   };
 }
 
-function collectRangeAndLocalFiles(root: string, base: string): string[] {
+export function collectRangeAndLocalFiles(root: string, base: string): string[] {
   const fromRange = run("git", ["diff", "--name-only", "--no-renames", "-z", `${base}...HEAD`], {
     cwd: root,
     capture: true,
@@ -121,14 +125,10 @@ if (isMain(import.meta.url))
       );
     }
 
-    if (plan.runAppTests) {
-      run(
-        process.execPath,
-        [join(root, "scripts/repo-tools/scripts/android-task.ts"), "test-changed", "--base", base],
-        {
-          cwd: root,
-        },
-      );
+    if (plan.appTestTasks.length > 0) {
+      run(process.execPath, [join(root, "scripts/repo-tools/scripts/android-task.ts"), "tasks", ...plan.appTestTasks], {
+        cwd: root,
+      });
     }
     if (plan.runWebQuality) {
       run(turboBin, ["run", "lint", "check", "test:unit", "--filter=web"], { cwd: root });
