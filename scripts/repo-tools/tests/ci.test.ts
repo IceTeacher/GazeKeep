@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -10,6 +10,7 @@ import {
   CORE_WEB_COMPILE_TASKS,
   selectAndroidTestTasks,
 } from "../scripts/android-modules.ts";
+import { collectChangedFiles } from "../scripts/android-task.ts";
 import { run } from "../scripts/common.ts";
 import { checkWebDeploy } from "../scripts/check-web-deploy.ts";
 
@@ -241,6 +242,47 @@ test("本地增量宿主单测按依赖闭包裁剪且跳过构建、lint 与 e2
   assert.deepEqual(selectAndroidTestTasks(["apps/app/xposed/src/main/kotlin/A.kt"], true), [
     ...ANDROID_HOST_TEST_TASKS,
   ]);
+});
+
+test("增量变更收集保留中文文件路径并在缺失上游基线时保守回退全量", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "gazekeep 增量路径 "));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args: string[]) => run("git", args, { cwd: root, capture: true }).stdout.trim();
+  git("init", "--quiet", "--initial-branch=dev");
+  git("config", "user.name", "CI Test");
+  git("config", "user.email", "ci-test@example.invalid");
+  git("config", "commit.gpgsign", "false");
+  // 显式开启 Git 默认的 core.quotepath，验证非 ASCII 中文路径不会被转义截断。
+  git("config", "core.quotepath", "true");
+
+  writeFileSync(join(root, "README.md"), "# test\n");
+  git("add", "--", "README.md");
+  git("commit", "--quiet", "-m", "init");
+  const baseSha = git("rev-parse", "HEAD");
+
+  // 1) 未跟踪中文路径文件应完整保留原始 UTF-8 路径并命中 :core 闭包。
+  const zhRelative = "apps/app/core/src/commonTest/kotlin/注视测试.kt";
+  mkdirSync(join(root, "apps/app/core/src/commonTest/kotlin"), { recursive: true });
+  writeFileSync(join(root, zhRelative), "class Test\n");
+  const untracked = collectChangedFiles(root);
+  assert.deepEqual(untracked, [zhRelative]);
+  assert.ok(selectAndroidTestTasks(untracked, false).includes(":core:testAndroidHostTest"));
+
+  // 2) 提交后工作区干净且未配置 upstream 时，返回 null 以回退全量单测而非静默跳过。
+  git("add", "--", zhRelative);
+  git("commit", "--quiet", "-m", "add zh test");
+  assert.equal(collectChangedFiles(root), null);
+  assert.deepEqual(selectAndroidTestTasks(collectChangedFiles(root), false), [...ANDROID_HOST_TEST_TASKS]);
+
+  // 3) 显式传入 --base 时，已提交的中文路径也应无转义地返回。
+  assert.deepEqual(collectChangedFiles(root, baseSha), [zhRelative]);
+
+  // 4) 已配置 upstream 且领先含中文路径提交时返回该提交路径；与上游一致时返回空数组以跳过单测。
+  git("branch", "upstream", baseSha);
+  git("branch", "--set-upstream-to=upstream", "dev");
+  assert.deepEqual(collectChangedFiles(root), [zhRelative]);
+  git("branch", "-f", "upstream", "HEAD");
+  assert.deepEqual(collectChangedFiles(root), []);
 });
 
 test("根配置、锁文件、主流水线或未知基线触发全量回归", () => {

@@ -108,8 +108,8 @@ function changedFiles(root: string, base: string | undefined, head: string) {
   for (const sha of [base, head])
     if (run("git", ["cat-file", "-e", `${sha}^{commit}`], { cwd: root, check: false, capture: true }).status !== 0)
       return null;
-  return run("git", ["diff", "--name-only", "--no-renames", `${base}...${head}`], { cwd: root, capture: true })
-    .stdout.split("\n")
+  return run("git", ["diff", "--name-only", "--no-renames", "-z", `${base}...${head}`], { cwd: root, capture: true })
+    .stdout.split("\0")
     .filter(Boolean);
 }
 
