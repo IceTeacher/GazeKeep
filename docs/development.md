@@ -14,6 +14,7 @@
   ```
 - **全仓与工程级门禁**：
   ```bash
+  pnpm verify:pr                           # 发 PR 前本地一站式门禁（仓库检查 + 严格 PR 卫生 + 受影响单测）
   pnpm verify                              # 仓库工具门禁（复用 Turbo 缓存）+ Android 综合门禁（单次 Gradle 调用）
   pnpm --filter @gazekeep/app test:changed # 本地增量宿主单测（按 git 改动依赖闭包执行，跳过 lint 与编译）
   pnpm --filter @gazekeep/app verify       # Android 构建、lint、全部主机单测/UI 测试与 e2e 编译
@@ -34,6 +35,7 @@
   - `type`：`feat` / `fix` / `docs` / `style` / `refactor` / `perf` / `test` / `chore`
   - `scope`：Android 模块名（冒号改连字符，如 `core`、`engine`、`shared`、`android`、`backend-shizuku`、`xposed`）或 `docs`、`dev-workflow`、`ci-cd`、`release`、`deps`、`web`。
   - 描述推荐采用「动词 + 名词 + 效果/目的」结构（如 `feat(android): ✨ 新增系统快捷设置磁贴以支持一键启停`）。
+  - **禁止 Squash 历史污染**：标题严禁带 `(#123)` PR 编号后缀，正文严禁保留 GitHub 自动生成的 `* type(scope): ...` 原始子提交碎片列表（由 `commitlint.config.ts` 强制拦截，仓库 Squash 合并默认配置为 `PR_TITLE` + 空正文）。
 - **代码格式与静态检查**：UTF-8、LF、2 空格缩进、行宽 120。Kotlin 由 `ktlint` 按 `.editorconfig` 检查；TS/JS/Astro/CSS/HTML/MD/JSON/YAML 由根配置 `.oxfmtrc.json`（`oxfmt`）与 `.oxlintrc.json`（`oxlint`，警告即阻断）检查；XML 只验语法不格式化。仓库脚本使用 Node 原生类型剥离直接运行 `.ts`（只用可擦除语法，相对导入带 `.ts` 后缀）。Lefthook `pre-commit` 仅检查暂存文件。
 
 ## 分支模型、PR 拆分与发布工作流
@@ -42,13 +44,13 @@
 
 ### 分支职责与合入策略
 
-| 分支类型                                                                    | 职责边界                                               | 目标分支与合入策略                                                                                                                                     |
-| --------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **`main`**                                                                  | 生产真源（线上官网生产态与最新可发版基线）             | 仅接受 `dev → main` 发布 PR（**必须 Merge Commit**，保持与 `dev` 同树以复用 `ci-changes.ts` 缓存）、`hotfix/*` 与独立官网/文档直出 PR                  |
-| **`dev`**                                                                   | 下版本持续集成轨道（自动触发 `web-preview` 预览）      | 接收各个功能与修复切片 PR；**开发期内不升版本号、不写正式 `CHANGELOG`**                                                                                |
-| **主题切片** `feat/*`、`fix/*`、`refactor/*`、`perf/*`、`docs/*`、`chore/*` | 单个可独立验证的工作包（WP）或独立问题                 | 合入 `dev`；**默认使用 Squash and Merge**（每小 PR 固定 1 条干净提交）；若确需保留 2～4 条分层原子提交，合入前必须折叠本 PR 内部所有自修与评审补丁提交 |
-| **封版筹备** `release/vX.Y.Z`                                               | 版本全部 WP 合入 `dev` 且实机验收就绪后的收口 PR       | 合入 `dev`；仅更新 `versionCode`/`versionName`、双语 `CHANGELOG` 与 [实测基线](plans/todo.md)                                                          |
-| **热修复** `hotfix/vX.Y.Z-*`                                                | 线上正式版出现紧急 P0/P1 且 `dev` 已有下版本未完成代码 | 从 `main`（或对应发布 tag）拉出，PR 合入 `main` 发补丁版后，立即回合或 cherry-pick 至 `dev`                                                            |
+| 分支类型                                                                    | 职责边界                                               | 目标分支与合入策略                                                                                                                                             |
+| --------------------------------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`main`**                                                                  | 生产真源（线上官网生产态与最新可发版基线）             | 仅接受 `dev → main` 发布 PR（**必须 Merge Commit**，保持与 `dev` 同树以复用 `ci-changes.ts` 缓存）、`hotfix/*` 与独立官网/文档直出 PR                          |
+| **`dev`**                                                                   | 下版本持续集成轨道（自动触发 `web-preview` 预览）      | 接收各个功能与修复切片 PR；**开发期内不升版本号、不写正式 `CHANGELOG`**                                                                                        |
+| **主题切片** `feat/*`、`fix/*`、`refactor/*`、`perf/*`、`docs/*`、`chore/*` | 单个可独立验证的工作包（WP）或独立问题                 | 合入 `dev`；**一律使用 Squash and Merge**（干净标题 + 空正文，每小 PR 严格 +1 条线性提交，严禁以 Merge Commit 合入 `dev`，避免合入 `main` 时叠出两层嵌套气泡） |
+| **封版筹备** `release/vX.Y.Z`                                               | 版本全部 WP 合入 `dev` 且实机验收就绪后的收口 PR       | 合入 `dev`；仅更新 `versionCode`/`versionName`、双语 `CHANGELOG` 与 [实测基线](plans/todo.md)                                                                  |
+| **热修复** `hotfix/vX.Y.Z-*`                                                | 线上正式版出现紧急 P0/P1 且 `dev` 已有下版本未完成代码 | 从 `main`（或对应发布 tag）拉出，PR 合入 `main` 发补丁版后，立即回合或 cherry-pick 至 `dev`                                                                    |
 
 ### PR 拆分准则与自动卫生检查
 
@@ -64,7 +66,7 @@
 
 1. **切片开发（多小 PR → `dev`）**：每个 WP 独立开 PR 评审合并至 `dev`，变更摘要暂记在对应 `docs/plans/vX.Y.Z.md`，不触碰 `versionName` 与 `docs/CHANGELOG(.en).md`。
 2. **封版筹备（`release/vX.Y.Z` → `dev`）**：确认版本范围稳定后单开极小封版 PR，统一升级 `apps/app/android/build.gradle.kts` 版本号、补全双语更新日志与 `docs/plans/todo.md`，跑通全仓门禁。
-3. **正式发布（`dev → main` + `vX.Y.Z` tag）**：以 **Merge Commit** 合入 `main`（自动命中同树复用并部署官网生产），待 `main` 流水线绿灯后在 `main` 推送 `vX.Y.Z` tag 触发 `release.yml` 签发四架构 APK 并发布 GitHub Pre-release。
+3. **正式发布（`dev → main` 单层气泡 + `vX.Y.Z` tag + 自动 fast-forward 合拢 `dev`）**：以 **Merge Commit** 合入 `main`（形成清晰区分每次发布的唯一 1 层气泡，并自动命中同树复用部署官网生产）；`sync-dev.yml` 随即以 `fast-forward` 将 `dev` 对齐到 `main` 合拢气泡（绝不在 `dev` 上生成二次合并提交，确保下次发布绝不出现两层嵌套气泡）；待 `main` 流水线绿灯后在 `main` 推送 `vX.Y.Z` tag 触发 `release.yml` 签发四架构 APK 并发布 GitHub Pre-release。
 4. **转正与维护**：真机覆盖安装验收通过后将 Pre-release 转为正式版，自动触发 `lsposed-repo.yml` 同步至模块仓库；线上紧急问题走 `hotfix/* → main → dev` 闭环。
 
 ## 测试策略与十二条必守不变量
@@ -145,6 +147,8 @@
    - `release-apk`：在受保护的 `release` 环境中注入正式签名密钥库（RSA 4096 `CN=GazeKeep`，SHA-256 指纹 `bbf8c24ed81ccf9856f290598a328e6046eff3a31c934423b4f51fe47514d94f`），构建 R8 压缩的四架构 Release APK（`arm64-v8a`、`armeabi-v7a`、`x86_64`、`universal`），并发执行各包原生 ZIP 解析 `verify:apk` 与 `apksigner` 指纹校验，先中文后英文提取 `docs/CHANGELOG.md` 与 `docs/CHANGELOG.en.md` 对应版本章节并追加双语「`## 安装包 / Packages`」说明与校验表，仅上传四个 APK 发布为 GitHub Pre-release（校验摘要由 GitHub 资产原生 SHA-256 与正文表格提供，不另附 `.apk.sha256` 文件）。
 3. **`lsposed-repo.yml`**（GitHub Release 转为正式版 `released` 或手动指定正式版 tag 触发）：
    - 仅下载四个 APK，重新核对 GitHub 资产原生 SHA-256 摘要、Release 正文校验表与签名指纹，将 `apps/app/distribution/lsposed/{SCOPE,SOURCE_URL,SUMMARY}` 与由根 `README.md` 转换绝对链接生成的 `README.md` 推送至 `Xposed-Modules-Repo/cn.rainafter.app.gazekeep`，并以 `<versionCode>-<versionName>` 创建模块 Release（显式 `--draft=false` 触发官方 bot 索引）。
+4. **`sync-dev.yml`**（`main` 推送触发）：
+   - 仅以 `git merge --ff-only origin/main` 将 `dev` 快速前移对齐到 `main`，立即合拢 `dev → main` 的单层发布气泡且不在 `dev` 上制造二次 Merge Commit（若 `dev` 已有并发领先提交，明确报错提示本地 `git rebase origin/main` 保持单线）。
 
 ### 发布说明与 R8 打包规范
 

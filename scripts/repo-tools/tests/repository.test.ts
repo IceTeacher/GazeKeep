@@ -41,6 +41,25 @@ describe("仓库文档与架构守卫", { concurrency: 4 }, () => {
     assert.match((await f.check("check-docs.ts")).stderr, /缺少 docs\/index\.md/);
   });
 
+  test("阻断与仓库既有真源冲突的平行治理文档（PRINCIPLES/GOALS/research）", async (t) => {
+    const f = fixture(t);
+    f.docs();
+    for (const dup of [
+      "PRINCIPLES.md",
+      "GOALS.md",
+      "docs/PRINCIPLES.md",
+      "docs/GOALS.md",
+      "docs/research/2026-12-30-note.md",
+    ]) {
+      f.write(dup, "# 平行文档\n");
+      const res = await f.check("check-docs.ts");
+      assert.notEqual(res.status, 0, `${dup} 应被 check-docs 阻断`);
+      assert.match(res.stderr, /平行治理文档/);
+      rmSync(join(f.root, dup));
+    }
+    assert.equal((await f.check("check-docs.ts")).status, 0);
+  });
+
   test("代码块不检查链接，中文重复锚点、编码路径与越界引用正确处理", async (t) => {
     const f = fixture(t);
     f.docs();
