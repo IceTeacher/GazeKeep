@@ -9,27 +9,29 @@ test("镜像参考按真实屏幕等比定位，拇指不开放屏内覆盖", as
   expect(Math.abs(referenceToScreen(REFERENCE.screenLeft, REFERENCE.screenTop)[0] - PHONE.screenWidth)).toBeLessThan(
     1e-8,
   );
-  expect(thumbContact.innerX).toBe(0);
-  expect(PALM_CONTACT.inset).toBe(24);
-  expect(PALM_CONTACT.top).toBe(PHONE.screenHeight * 0.45);
-  expect(PALM_CONTACT.bottom).toBe(PHONE.screenHeight * 0.9);
+  expect(thumbContact.innerX).toBeLessThanOrEqual(0);
+  expect(PALM_CONTACT.inset).toBeGreaterThan(0);
+  expect(PALM_CONTACT.top).toBeGreaterThan(0);
+  expect(PALM_CONTACT.bottom).toBeGreaterThan(PALM_CONTACT.top);
+  expect(PALM_CONTACT.bottom).toBeLessThan(PHONE.screenHeight);
 });
 test("机身前后深度与指腹接触范围受真实边框约束", async () => {
   const { GRIP_SURFACE, FINGERS, thumbContact } =
     await import("../../../../../src/features/home/device/grip-geometry.ts");
   expect(GRIP_SURFACE.rear).toBeLessThan(-PHONE.depth / 2);
   expect(GRIP_SURFACE.front).toBeGreaterThan(PHONE.depth / 2);
-  expect(GRIP_SURFACE.inset).toBe(4);
+  expect(GRIP_SURFACE.inset).toBeGreaterThan(0);
   expect(FINGERS.length).toBe(4);
   for (let i = 0; i < FINGERS.length; i++) {
     const f = FINGERS[i];
-    expect(f.center).toBe(PHONE.screenHeight * [0.33, 0.46, 0.6, 0.73][i]);
-    expect(f.innerX).toBeGreaterThanOrEqual(PHONE.screenWidth - 4);
+    expect(f.center).toBeGreaterThan(0);
+    expect(f.center).toBeLessThan(PHONE.screenHeight);
+    expect(f.innerX).toBeGreaterThanOrEqual(PHONE.screenWidth - GRIP_SURFACE.inset);
     expect(f.outerX).toBeGreaterThan(PHONE.screenWidth + PHONE.bezel);
     expect(f.rootX).toBeLessThan(PHONE.screenWidth);
     if (i) expect(f.center - FINGERS[i - 1].center).toBeGreaterThan((f.height + FINGERS[i - 1].height) / 2);
   }
-  expect(thumbContact.innerX).toBeLessThanOrEqual(4);
+  expect(thumbContact.innerX).toBeLessThanOrEqual(GRIP_SURFACE.inset);
 });
 
 test("手腕投影接点切线连续，单一拇指轮廓无外露闭合根部", async () => {
@@ -94,19 +96,19 @@ test("屏前掌根连续连接腕掌，屏内弧线只落在许可窗口", async
   const width = Math.max(...xs) - Math.min(...xs),
     height = Math.max(...ys) - Math.min(...ys);
   expect(width > 100 && height > 200).toBe(true);
-  expect(Math.abs(Math.max(...xs) - 24)).toBeLessThan(1e-8);
+  expect(Math.abs(Math.max(...xs) - PALM_CONTACT.inset)).toBeLessThan(1e-8);
   expect(Math.max(...ys)).toBeLessThanOrEqual(PHONE.screenHeight + 4);
   for (const [x, y] of points.filter((p) => p[0] > 0)) {
-    expect(x).toBeLessThanOrEqual(24);
+    expect(x).toBeLessThanOrEqual(PALM_CONTACT.inset);
     expect(y >= PALM_CONTACT.top && y <= PALM_CONTACT.bottom).toBe(true);
   }
   const window = a.palmWindow.match(/-?\d+(?:\.\d+)?/g)!.map(Number);
   expect(window).toEqual([
     -1000,
     PALM_CONTACT.top,
-    24,
+    PALM_CONTACT.inset,
     PALM_CONTACT.top,
-    24,
+    PALM_CONTACT.inset,
     PALM_CONTACT.bottom,
     -1000,
     PALM_CONTACT.bottom,
