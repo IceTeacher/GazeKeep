@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { ANDROID_HOST_TEST_TASKS } from "../scripts/android-modules.ts";
+import { analyzePrHygiene, inspectGitRange } from "../scripts/check-pr-hygiene.ts";
 import { buildPrePrPlan, collectRangeAndLocalFiles, detectBaseRef } from "../scripts/pre-pr-gate.ts";
 import { run } from "../scripts/common.ts";
 
@@ -90,4 +91,40 @@ test("detectBaseRef 在独立仓库中按 dev -> main 顺序回退解析默认�
   mkdirSync(join(root, "docs"), { recursive: true });
   writeFileSync(join(root, "docs/a.md"), "# a\n");
   assert.equal(detectBaseRef(root, "HEAD"), "HEAD");
+});
+
+test("严格 PR 卫生检查纳入工作区未提交与未跟踪改动以拦截混杂和超体量", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "gazekeep pre-pr hygiene local "));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args: string[]) => run("git", args, { cwd: root, capture: true }).stdout.trim();
+  git("init", "--quiet", "--initial-branch=dev");
+  git("config", "user.name", "Test");
+  git("config", "user.email", "test@example.invalid");
+  git("config", "commit.gpgsign", "false");
+
+  writeFileSync(join(root, "README.md"), "# test\n");
+  git("add", "--", "README.md");
+  git("commit", "--quiet", "-m", "chore(docs): 🔨 初始化测试仓库");
+  git("checkout", "--quiet", "-b", "feat/mixed-uncommitted");
+
+  // 仅在工作区新增未跟踪的业务源码与仓库工具脚本（零新提交）。
+  mkdirSync(join(root, "apps/app/engine/src/main/kotlin"), { recursive: true });
+  writeFileSync(join(root, "apps/app/engine/src/main/kotlin/EngineEdit.kt"), "class EngineEdit\n".repeat(10));
+  mkdirSync(join(root, "scripts/repo-tools/scripts"), { recursive: true });
+  writeFileSync(join(root, "scripts/repo-tools/scripts/helper.ts"), "export const ok = true;\n".repeat(1250));
+
+  const metrics = inspectGitRange(root, "dev", "HEAD", {
+    baseRef: "dev",
+    headRef: "feat/mixed-uncommitted",
+    includeWorkingTree: true,
+  });
+  assert.equal(metrics.prodFiles.length, 2);
+  assert.equal(metrics.prodNetLines, 1260);
+  assert.equal(metrics.touchesAppOrWebProd, true);
+  assert.equal(metrics.touchesDevWorkflow, true);
+
+  const report = analyzePrHygiene(metrics);
+  const codes = report.warnings.map((w) => w.code);
+  assert.ok(codes.includes("mixed-dev-workflow"), `应检出 mixed-dev-workflow，实际为 ${codes.join(",")}`);
+  assert.ok(codes.includes("oversized-pr"), `应检出 oversized-pr，实际为 ${codes.join(",")}`);
 });

@@ -105,9 +105,10 @@ if (isMain(import.meta.url))
 
     run(process.execPath, [join(root, "scripts/repo-tools/scripts/hook-files.ts"), "all", "--check"], { cwd: root });
     run("git", ["diff", "--check", `${base}...HEAD`], { cwd: root });
+    run("git", ["diff", "--cached", "--check"], { cwd: root });
     run("git", ["diff", "--check"], { cwd: root });
 
-    const metrics = inspectGitRange(root, base, "HEAD", { baseRef, headRef });
+    const metrics = inspectGitRange(root, base, "HEAD", { baseRef, headRef, includeWorkingTree: true });
     const hygiene = analyzePrHygiene(metrics);
     for (const note of hygiene.notes) console.log(note);
     if (hygiene.warnings.length > 0) {

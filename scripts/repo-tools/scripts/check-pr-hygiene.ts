@@ -1,4 +1,5 @@
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { cli, context, isMain, run } from "./common.ts";
 
 export interface PrHygieneThresholds {
@@ -147,19 +148,46 @@ function parseNumstatZ(stdout: string): { path: string; added: number; deleted: 
   return rows;
 }
 
+function countTextFileLines(filePath: string): number {
+  const stats = statSync(filePath, { throwIfNoEntry: false });
+  if (!stats?.isFile() || stats.size === 0) return 0;
+  const buf = readFileSync(filePath);
+  if (buf.includes(0)) return 0;
+  const text = buf.toString("utf8");
+  const trimmed = text.endsWith("\n") ? text.slice(0, -1) : text;
+  return trimmed.length === 0 ? 0 : trimmed.split(/\r?\n/).length;
+}
+
 export function inspectGitRange(
   root: string,
   base: string,
   head: string,
-  options: { baseRef?: string; headRef?: string; maxFileTouches?: number } = {},
+  options: { baseRef?: string; headRef?: string; maxFileTouches?: number; includeWorkingTree?: boolean } = {},
 ): PrHygieneMetrics {
   const range = `${base}..${head}`;
   const diffRange = `${base}...${head}`;
-  const numstatOut = run("git", ["diff", "--numstat", "--no-renames", "-z", diffRange], {
+  const includeWorkingTree = Boolean(options.includeWorkingTree);
+  const diffTarget = includeWorkingTree
+    ? run("git", ["merge-base", base, head], { cwd: root, capture: true }).stdout.trim()
+    : diffRange;
+  const numstatOut = run("git", ["diff", "--numstat", "--no-renames", "-z", diffTarget], {
     cwd: root,
     capture: true,
   }).stdout;
   const rows = parseNumstatZ(numstatOut);
+  if (includeWorkingTree) {
+    const seen = new Set(rows.map((row) => row.path));
+    const untracked = run("git", ["ls-files", "--others", "--exclude-standard", "-z"], {
+      cwd: root,
+      capture: true,
+    })
+      .stdout.split("\0")
+      .filter(Boolean);
+    for (const relPath of untracked) {
+      if (seen.has(relPath)) continue;
+      rows.push({ path: relPath, added: countTextFileLines(join(root, relPath)), deleted: 0 });
+    }
+  }
 
   const prodFiles: string[] = [];
   let prodNetLines = 0;
@@ -175,7 +203,7 @@ export function inspectGitRange(
     if (isDevWorkflowPath(row.path)) touchesDevWorkflow = true;
   }
 
-  const gradleDiff = run("git", ["diff", "-U0", diffRange, "--", "apps/app/android/build.gradle.kts"], {
+  const gradleDiff = run("git", ["diff", "-U0", diffTarget, "--", "apps/app/android/build.gradle.kts"], {
     cwd: root,
     capture: true,
   }).stdout;
