@@ -27,7 +27,8 @@ export const MODULE_TEST_TASKS: Record<string, readonly string[]> = {
   e2e: [],
 };
 
-export const CORE_WEB_TEST_TASKS: readonly string[] = [":core:jsBrowserTest", ":core:wasmJsBrowserTest"];
+// :core 仅含纯 Kotlin commonMain 源码，规则逻辑已在 JVM 宿主测试全量验证；跨平台侧仅守卫 JS/Wasm 编译契约，不再启动浏览器重跑。
+export const CORE_WEB_COMPILE_TASKS: readonly string[] = [":core:compileKotlinJs", ":core:compileKotlinWasmJs"];
 
 export const ANDROID_HOST_TEST_TASKS: readonly string[] = [
   ":core:testAndroidHostTest",
