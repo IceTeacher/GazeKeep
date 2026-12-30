@@ -38,6 +38,9 @@ import gazekeep.shared.generated.resources.home_status_waiting_camera
 import gazekeep.shared.generated.resources.home_status_waiting_camera_hint
 import gazekeep.shared.generated.resources.home_status_working
 import gazekeep.shared.generated.resources.m0_result_unknown
+import gazekeep.shared.generated.resources.privacy_line_1
+import gazekeep.shared.generated.resources.privacy_line_2
+import gazekeep.shared.generated.resources.privacy_line_3
 import gazekeep.shared.generated.resources.settings_backend
 import gazekeep.shared.generated.resources.settings_loading
 import gazekeep.shared.generated.resources.settings_need_backend
@@ -199,4 +202,20 @@ class HomeUiTest {
     )
     app.assertNotShown(text(Res.string.home_chip_ready))
   }
+
+  private fun assertPrivacyShowsAllThreeCommitments() {
+    val app = rule.launchApp(readyState())
+    app.click(text(Res.string.home_privacy_card_title))
+    for (line in listOf(Res.string.privacy_line_1, Res.string.privacy_line_2, Res.string.privacy_line_3)) {
+      app.assertShown(text(line))
+    }
+  }
+
+  @Test
+  @Config(qualifiers = "+zh-rCN")
+  fun chinesePrivacyPageShowsTheThreeCommitmentsVerbatim() = assertPrivacyShowsAllThreeCommitments()
+
+  @Test
+  @Config(qualifiers = "+en")
+  fun englishPrivacyPageShowsTheThreeCommitmentsVerbatim() = assertPrivacyShowsAllThreeCommitments()
 }
