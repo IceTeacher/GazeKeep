@@ -96,11 +96,13 @@ describe("Git hooks 与格式检查", { concurrency: 4 }, () => {
       "feat(no-scope): ✨ 新功能",
       "unknown(core): 🐛 修复",
       "docs(core): 📝 English only",
+      "chore(dev-workflow): 🔨 新增门禁 (#46)",
+      "perf(web): ⚡️ 合并测试套件\n\n* fix(web): 🐛 原始子提交碎片",
     ]) {
       f.write("sample.md", "# 测试\n");
       await f.git("add", "--", "sample.md");
       const before = (await f.git("rev-parse", "HEAD")).stdout;
-      assert.notEqual((await f.commit(title)).status, 0);
+      assert.notEqual((await f.commit(title)).status, 0, `非法提交应被拦截：${title}`);
       assert.equal((await f.git("rev-parse", "HEAD")).stdout, before);
     }
     await committed(f, "docs(web): 📝 预留官网");

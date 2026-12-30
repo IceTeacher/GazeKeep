@@ -94,7 +94,7 @@ function classifyAppFile(path: string): string | "full" | "ignore" | undefined {
   if (FULL_ANDROID_TOOL_FILES.has(path)) return "full";
   if (!path.startsWith("apps/app/")) return undefined;
   const rest = path.slice("apps/app/".length);
-  if (rest.startsWith("distribution/")) return "ignore";
+  if (rest.startsWith("distribution/") || (rest.startsWith("docs/") && rest.endsWith(".md"))) return "ignore";
   if (!rest.includes("/")) return rest.endsWith(".md") ? "ignore" : "full";
   if (rest.startsWith("gradle/") || rest.startsWith("kotlin-js-store/")) return "full";
   for (const [prefix, module] of MODULE_DIRS) {

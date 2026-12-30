@@ -165,10 +165,29 @@ export function formatBilingualReleaseNotes(zhNotes: string, enNotes: string): s
   return `${zhNotes.trim()}\n\n---\n\n${enNotes.trim()}`;
 }
 
+const FORBIDDEN_PARALLEL_GOVERNANCE_FILES = new Set([
+  "PRINCIPLES.md",
+  "GOALS.md",
+  "docs/PRINCIPLES.md",
+  "docs/GOALS.md",
+]);
+
 export function violations(root: string) {
   const errors: string[] = [];
   if (!existsSync(join(root, "docs/index.md"))) errors.push("缺少 docs/index.md 读者导航");
   const active = markdownFiles(root);
+  for (const page of active) {
+    const rel = relative(root, page).replaceAll(sep, "/");
+    if (
+      FORBIDDEN_PARALLEL_GOVERNANCE_FILES.has(rel) ||
+      rel.startsWith("docs/research/") ||
+      rel.startsWith("research/")
+    ) {
+      errors.push(
+        `${rel}: 禁止在 GazeKeep 新建平行治理文档（原则/红线统一维护于 docs/product.md，基线目标统一维护于 docs/plans/todo.md，决策与方案调研归属 docs/plans/vX.Y.Z.md）`,
+      );
+    }
+  }
   errors.push(...linkErrors(root, active));
 
   const zhPath = join(root, "docs/CHANGELOG.md");

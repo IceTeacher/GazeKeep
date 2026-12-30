@@ -11,7 +11,7 @@
 
 ## 验证门禁
 
-测试规范见 [testing skill](../../.agents/skills/testing/SKILL.md) 与 [开发、测试与发布](../../docs/development.md#测试分层与入口)。`tests/` 目录严格镜像 `src/` 与 `scripts/`，整页交互与截图放 `tests/scenarios/`，目录守卫放 `tests/architecture/`：
+测试规范见 [testing skill](../../.agents/skills/testing/SKILL.md)、[开发、测试与发布](../../docs/development.md#测试分层与入口) 与用户视角 [官网 Feature Map](docs/FEATURE_MAP.md)。`tests/` 目录严格镜像 `src/` 与 `scripts/`，整页交互与截图放 `tests/scenarios/`，目录守卫放 `tests/architecture/`：
 
 ```bash
 pnpm --filter web test:unit              # Node 纯逻辑与构建脚本单测

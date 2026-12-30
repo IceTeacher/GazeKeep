@@ -21,6 +21,7 @@
     "lint": "turbo run lint",
     "test": "turbo run test",
     "verify": "turbo run verify",
+    "verify:pr": "node scripts/repo-tools/scripts/pre-pr-gate.ts",
     "verify:apk": "node scripts/repo-tools/scripts/check-apk.ts"
   },
   "devDependencies": {

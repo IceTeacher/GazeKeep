@@ -1,0 +1,43 @@
+name: sync-dev
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-main-to-dev
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Fast-forward dev to main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: dev
+      - name: Fast-forward dev onto origin/main
+        run: |
+          set -euo pipefail
+          git fetch origin main dev
+          if git merge-base --is-ancestor origin/main HEAD; then
+            echo "dev 已包含最新 main，无需同步。"
+            exit 0
+          fi
+          # WHY：仅允许 fast-forward 合拢 dev → main 的单层发布气泡；
+          # 绝不在 dev 上制造额外回流 Merge Commit，避免下一次合入 main 叠出两层嵌套气泡。
+          if git merge --ff-only origin/main; then
+            git push origin dev
+            echo "已 fast-forward 同步 origin/main 至 dev（单层气泡已合拢）。"
+          else
+            echo "::error::dev 存在未合入 main 的领先提交，无法 fast-forward；请本地执行 git rebase origin/main 并同步 dev，避免产生两层合并气泡。" >&2
+            exit 1
+          fi

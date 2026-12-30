@@ -39,4 +39,4 @@
 
 ## 验证与门禁
 
-- 测试编写与评审加载 [testing skill](../../.agents/skills/testing/SKILL.md)；完整主机门禁运行 `pnpm --filter @gazekeep/app verify`；UI 外观变更按 [开发、测试与发布](../../docs/development.md#测试分层与入口) 核对 Roborazzi 截图基线；隐私三句与 [产品真源](../../docs/product.md#隐私文案真源) 逐字一致。
+- 测试编写与评审加载 [testing skill](../../.agents/skills/testing/SKILL.md)，页面交互入口与验收边界见 [App Feature Map](docs/FEATURE_MAP.md)；发 PR 前统一运行 `pnpm verify:pr`，完整主机门禁运行 `pnpm --filter @gazekeep/app verify`；UI 外观变更按 [开发、测试与发布](../../docs/development.md#测试分层与入口) 核对 Roborazzi 截图基线；隐私三句与 [产品真源](../../docs/product.md#隐私文案真源) 逐字一致。

@@ -5,7 +5,7 @@ description: 编写、运行或评审 GazeKeep 测试时加载；统一覆盖单
 
 # 测试与验收规范
 
-涉及纯规则、状态机（`EngineReducer`）、跨进程协议、构建/仓库脚本、UI 交互与截图基线或真实设备旅程时加载。具体命令、七条必守不变量与实机矩阵见 [开发、测试与发布](../../../docs/development.md)。
+涉及纯规则、状态机（`EngineReducer`）、跨进程协议、构建/仓库脚本、UI 交互与截图基线或真实设备旅程时加载。具体命令、七条必守不变量与实机矩阵见 [开发、测试与发布](../../../docs/development.md)，用户视角交互验收地图见 [App Feature Map](../../../apps/app/docs/FEATURE_MAP.md) 与 [官网 Feature Map](../../../apps/web/docs/FEATURE_MAP.md)。发 PR 前统一执行 `pnpm verify:pr`（联动静态守卫、PR 卫生严检与受影响单测）。
 
 ## 核心准则
 
